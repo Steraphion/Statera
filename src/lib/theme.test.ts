@@ -23,6 +23,14 @@ describe('palette', () => {
     expect(parsePalette(null)).toBe('indaco')
     expect(parsePalette('arcobaleno')).toBe('indaco')
     expect(PALETTES[0].id).toBe('indaco')
+    expect(parsePalette('dispositivo')).toBe('dispositivo')
+  })
+
+  it('il colore fisso che il browser dà fuori dall\'app installata non è quello del sistema', async () => {
+    const { systemAccent } = await import('./theme')
+    expect(systemAccent('rgb(0, 117, 255)')).toBeNull()
+    expect(systemAccent('rgb(0, 120, 212)')).toBe('#0078d4')
+    expect(systemAccent(null)).toBeNull()
   })
 
   it('ogni palette ha i colori chiari e scuri in tokens.css, e tema.js la conosce', async () => {

@@ -9,7 +9,14 @@
     p = localStorage.getItem('statera.colori') || 'indaco'
   } catch (e) {}
   if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  if (!/^(indaco|zafferano|petrolio|ciclamino|ottone|lime)$/.test(p)) p = 'indaco'
+  if (!/^(indaco|zafferano|petrolio|ciclamino|ottone|lime|dispositivo)$/.test(p)) p = 'indaco'
   document.documentElement.setAttribute('data-theme', t)
   document.documentElement.setAttribute('data-palette', p)
+  // «Dal dispositivo»: colori già calcolati l'ultima volta (src/lib/dynamicPalette.ts)
+  if (p === 'dispositivo') {
+    try {
+      var c = JSON.parse(localStorage.getItem('statera.coloriDispositivo') || '{}')[t] || {}
+      for (var n in c) if (n.slice(0, 2) === '--') document.documentElement.style.setProperty(n, c[n])
+    } catch (e) {}
+  }
 })()

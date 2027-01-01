@@ -1,7 +1,7 @@
 """Collaudo v0.26: scelta del tema (Automatico/Chiaro/Scuro) e tastierino degli importi su telefono."""
 import asyncio, re, json
 from playwright.async_api import async_playwright
-from comune import BASE, CHROME
+from comune import BASE, CHROME, OUT
 results = []
 def check(name, ok, info=""):
     results.append(ok); print(("PASS " if ok else "FAIL ") + name + (f"  [{info}]" if info and not ok else ""))
@@ -59,7 +59,7 @@ async def main():
             await pg.goto(BASE + "/#/altro"); await pg.wait_for_timeout(300)
             colori = pg.get_by_role("radiogroup", name="Colori")
             n_pal = await colori.get_by_role("radio").count()
-            check(f"{label}: sei palette tra cui scegliere, Indaco morbido scelta", n_pal == 6 and await colori.get_by_role("radio", name="Indaco morbido").get_attribute("aria-checked") == "true")
+            check(f"{label}: sei palette più «Dal dispositivo», Indaco morbido scelta", n_pal == 7 and await colori.get_by_role("radio", name="Indaco morbido").get_attribute("aria-checked") == "true")
             prev = await colori.locator("[data-palette=petrolio] .box").evaluate("e => getComputedStyle(e).backgroundColor")
             check(f"{label}: ogni anteprima mostra i colori della sua palette", prev in ("rgb(10, 102, 112)", "rgb(76, 201, 211)"), prev)
             await colori.get_by_role("radio", name="Petrolio").click(); await pg.wait_for_timeout(200)
@@ -76,7 +76,26 @@ async def main():
                         r = contrast(v[a_], v[b_])
                         if r < need: low.append(f"{pal}/{th} {a_} su {b_} {r:.2f}")
             check(f"{label}: contrasti a norma in tutte le palette, chiare e scure", not low, "; ".join(low[:4]))
+            # Dal dispositivo (v0.39): colore primario indicato a mano, chiaro e scuro dallo stesso colore, già pronto al riavvio
+            tema = pg.get_by_role("radiogroup", name="Tema")
+            await tema.get_by_role("radio", name="Automatico").click(); await pg.wait_for_timeout(200)
+            await colori.get_by_role("radio", name="Dal dispositivo").click(); await pg.wait_for_timeout(200)
+            await pg.get_by_label("Colore primario").fill("#b3261e"); await pg.wait_for_timeout(200)
+            v = await pg.evaluate(TOKENS_JS); hexp = v["primary"].lstrip("#")
+            check(f"{label}: la palette nasce dal colore scelto", int(hexp[0:2], 16) > int(hexp[4:6], 16) + 50, json.dumps(v))
+            low = [f"{a_} su {b_}" for a_, b_, need in PAIRS if contrast(v[a_], v[b_]) < need]
+            check(f"{label}: contrasti a norma", not low, "; ".join(low))
+            await pg.screenshot(path=f"{OUT}/palette-{label.split()[0]}.png", full_page=True)
+            await pg.emulate_media(color_scheme="light" if phone else "dark"); await pg.wait_for_timeout(200)
+            w = await pg.evaluate(TOKENS_JS)
+            check(f"{label}: cambiando il tema del dispositivo cambia anche la palette", w["bg"] != v["bg"] and w["primary"] != v["primary"], json.dumps(w))
+            await pg.emulate_media(color_scheme=sys_theme); await pg.wait_for_timeout(200)
+            pre = await ctx.new_page(); await pre.route("**/assets/index-*.js", lambda r: r.abort()); await pre.goto(BASE + "/")
+            check(f"{label}: colori pronti prima dell'app", (await pre.evaluate(TOKENS_JS))["primary"] == v["primary"])
+            await pre.close()
             await colori.get_by_role("radio", name="Indaco morbido").click(); await pg.wait_for_timeout(200)
+            await tema.get_by_role("radio", name=other_name).click(); await pg.wait_for_timeout(200)
+            check(f"{label}: con un'altra palette i colori calcolati spariscono", (await pg.evaluate(TOKENS_JS))["primary"] in ("#535aa6", "#a9b3ee"))
             check(f"{label}: tornando a Indaco morbido la scelta salvata si cancella", await pg.evaluate("() => localStorage.getItem('statera.colori')") is None)
             await pg.reload(); await pg.wait_for_timeout(300)
             # conto di esempio

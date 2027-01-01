@@ -3,11 +3,15 @@
   // di quella palette nel tema in uso, quindi mostra il riquadro del saldo, un'azione rapida e il +.
   import Icon from './Icon.svelte'
   import { theme } from '../lib/theme.svelte'
-  import { PALETTES } from '../lib/theme'
+  import { DEVICE_PALETTE, PALETTES } from '../lib/theme'
+
+  const options = [...PALETTES, { id: DEVICE_PALETTE, name: 'Dal dispositivo' }] as const
+  /** L'anteprima «Dal dispositivo» ha i colori calcolati, non un blocco di tokens.css. */
+  const deviceStyle = $derived(Object.entries(theme.device[theme.current]).map(([k, v]) => `${k}:${v}`).join(';'))
 </script>
 
 <div class="grid" role="radiogroup" aria-label="Colori">
-  {#each PALETTES as p (p.id)}
+  {#each options as p (p.id)}
     {@const selected = theme.palette === p.id}
     <button
       type="button"
@@ -16,6 +20,7 @@
       class:selected
       aria-checked={selected}
       data-palette={p.id}
+      style={p.id === DEVICE_PALETTE ? deviceStyle : undefined}
       onclick={() => theme.setPalette(p.id)}
     >
       <span class="preview" aria-hidden="true">
@@ -30,6 +35,23 @@
     </button>
   {/each}
 </div>
+
+{#if theme.palette === DEVICE_PALETTE}
+  <div class="device">
+    {#if theme.follows}
+      <p>Statera segue il colore principale del dispositivo: se lo cambi nelle impostazioni, cambia anche qui.</p>
+    {:else}
+      <p>
+        Questo browser non comunica alle app web il colore del dispositivo. Scegli qui lo stesso colore: Statera ne
+        ricava la versione chiara e quella scura.
+      </p>
+      <label class="seed">
+        <input type="color" value={theme.seed ?? '#535aa6'} oninput={(e) => theme.setSeed(e.currentTarget.value)} />
+        <span>Colore primario</span>
+      </label>
+    {/if}
+  </div>
+{/if}
 
 <style>
   .grid {
@@ -115,6 +137,33 @@
     font-size: var(--text-sm);
     font-weight: 700;
     line-height: var(--leading-compact);
+  }
+
+  .device {
+    margin-top: var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+
+  .seed {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--size-touch);
+    margin-top: var(--space-2);
+    color: var(--color-text);
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .seed input {
+    width: var(--size-row);
+    height: var(--size-touch);
+    padding: var(--space-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    cursor: pointer;
   }
 
   .check {

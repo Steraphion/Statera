@@ -60,7 +60,7 @@ Prove automatiche nel browser (Chrome + Playwright per Python), con soli dati di
 - `icone.py` — v0.25: icona delle categorie (predefinita per le categorie iniziali, scelta nel modulo con
   anteprima, "Nessuna" mostra l'iniziale, salvata come chiave e solo se cambiata, visibile nell'elenco e nella
   scelta della categoria, conservata dopo il riavvio), su Android chiaro e PC scuro. Uso come `collaudo.py`.
-- `tema-tastierino.py` — v0.26 e v0.32: scelta del tema e della palette in Altro → Aspetto (sei palette, anteprime coi colori veri, riavvio, contrasti di ogni palette in chiaro e in scuro) (automatico, chiaro, scuro, conservata dopo il
+- `tema-tastierino.py` — v0.26 e v0.32: scelta del tema e della palette in Altro → Aspetto (sei palette, più «Dal dispositivo» della v0.39: colore indicato a mano, tema del dispositivo che cambia, colori pronti prima dell'app; anteprime coi colori veri, riavvio, contrasti di ogni palette in chiaro e in scuro) (automatico, chiaro, scuro, conservata dopo il
   riavvio, colore della barra di sistema) e tastierino degli importi su telefono (cifre, virgola, somme, "=",
   cancella, "Fatto", Salva visibile, buoni solo cifre, tastierino in fondo alla pagina in Cerca; su PC tastiera
   normale). Uso come `collaudo.py`.
