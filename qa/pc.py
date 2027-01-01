@@ -18,7 +18,7 @@ Altro niente scorciatoie.
 """
 import asyncio, re, json, datetime, os
 from playwright.async_api import async_playwright
-BASE = "http://localhost:4173"
+from comune import BASE, CHROME
 SAMPLE = open(os.path.join(os.path.dirname(__file__), "anno-di-esempio.js")).read()
 results = []
 def check(name, ok, info=""):
@@ -362,7 +362,7 @@ async def ridotte(b):
 
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         for label, opts, scheme in [("PC", {"viewport": {"width": 1280, "height": 860}}, "light"), ("PC scuro", {"viewport": {"width": 1280, "height": 860}}, "dark"), ("Android", {**p.devices["Pixel 7"]}, "light")]:
             print(f"\n===== {label} =====")
             ctx = await b.new_context(**opts, locale="it-IT", color_scheme=scheme, timezone_id="Europe/Rome")

@@ -104,7 +104,18 @@ export interface Split {
   amount: number
 }
 
-export type Frequency = 'settimanale' | 'mensile' | 'annuale'
+/**
+ * Dalla v0.38 anche 'bisettimanale' … 'semestrale'. Sono valori nuovi di `frequency`, non un campo in più:
+ * una versione precedente dell'app li tratta come annuali, quindi non registra mai movimenti di troppo.
+ */
+export type Frequency =
+  | 'settimanale'
+  | 'bisettimanale'
+  | 'mensile'
+  | 'bimestrale'
+  | 'trimestrale'
+  | 'semestrale'
+  | 'annuale'
 
 /** Parte di un modello ricorrente: come nel modulo (fonte = 'a:<conto>' o 'c:<carta>'). */
 export interface RecurringPart {
@@ -121,6 +132,8 @@ export interface Recurring extends Base {
   toAccountId: string | null
   description: string
   notes: string
+  /** Etichette dei movimenti generati. Dalla v0.38; può mancare. */
+  tags?: string[]
   frequency: Frequency
   /** Data della prima occorrenza: fissa il giorno (della settimana, del mese, dell'anno). */
   startDate: string

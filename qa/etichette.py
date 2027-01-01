@@ -1,7 +1,7 @@
 """Collaudo Fase 5.2: etichette e ripartizione su più categorie (dati di esempio)."""
 import asyncio, re, json
 from playwright.async_api import async_playwright
-BASE = "http://localhost:4173"
+from comune import BASE, CHROME
 results = []
 def check(name, ok, info=""):
     results.append(ok); print(("PASS " if ok else "FAIL ") + name + (f"  [{info}]" if info and not ok else ""))
@@ -13,7 +13,7 @@ async def open_new(pg):
     await pg.get_by_role("button", name=re.compile("^(Nuovo movimento|Movimento)$")).first.click(); await pg.wait_for_selector("dialog[open]")
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         for label, opts in [("Android", {**p.devices["Pixel 7"]}), ("PC", {"viewport": {"width": 1366, "height": 800}})]:
             print(f"\n===== {label} =====")
             ctx = await b.new_context(**opts, locale="it-IT", accept_downloads=True); pg = await ctx.new_page(); errs = []

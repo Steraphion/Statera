@@ -298,8 +298,10 @@ class SyncEngine {
     } else {
       dataKey = await cr.unlockWithPassword(keys, secret.password ?? '')
     }
+    // Prima i dati, poi il collegamento: se qualcosa va storto qui, l'errore si vede nella scheda e si riprova
+    await core.prepareFirstLink(db, drive, dataKey, mode)
     await this.#link(p, dataKey)
-    await this.#run(() => core.firstLink(db, drive, dataKey, mode))
+    await this.#run(() => core.syncOnce(db, drive, dataKey))
   }
 
   /** Dispositivo collegato ma "bloccato" (chiave assente): sblocco con la password. */
@@ -436,6 +438,8 @@ class SyncEngine {
         this.status = 'error'
         this.error = msg(e)
       }
+      // Le modifiche fatte mentre si sincronizzava (ignorate da #watch) restano da inviare
+      this.pending = (await this.#localStamp().catch(() => 0)) > this.#lastStamp
     } finally {
       this.#running = false
       if (this.#again) {

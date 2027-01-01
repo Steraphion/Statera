@@ -42,7 +42,7 @@ export interface BackupSummary {
 }
 
 /** Chiavi tecniche del dispositivo che non viaggiano con il backup. */
-const LOCAL_META = new Set(['ultimoBackup', 'sync', 'syncKey'])
+const LOCAL_META = new Set(['ultimoBackup', 'sync', 'syncKey', 'promemoriaBackup'])
 
 export async function buildBackup(appVersion: string, d: StateraDB = db): Promise<BackupFile> {
   const rows = await Promise.all(TABLES.map((t) => d.table(t).toArray()))
@@ -65,6 +65,26 @@ export async function markBackupDone(d: StateraDB = db) {
 
 export async function lastBackupAt(d: StateraDB = db): Promise<number | null> {
   return ((await d.meta.get('ultimoBackup'))?.value as number | undefined) ?? null
+}
+
+/** Dopo quanto un backup è vecchio, e dopo quanto il promemoria nascosto ritorna. */
+export const BACKUP_REMINDER_MS = 30 * 24 * 60 * 60 * 1000
+
+/**
+ * Serve il promemoria del backup in Movimenti? Solo senza sincronizzazione (i dati sono solo qui), se ci sono
+ * movimenti e l'ultimo backup manca o è vecchio. Finché c'è la guida iniziale ci pensa lei (terzo passo).
+ */
+export function backupReminderDue(
+  s: { synced: boolean; hasMovements: boolean; guideOpen: boolean; lastBackup: number | null; hiddenAt: number | null },
+  now = Date.now(),
+): boolean {
+  if (s.synced || !s.hasMovements) return false
+  if (s.lastBackup === null ? s.guideOpen : now - s.lastBackup <= BACKUP_REMINDER_MS) return false
+  return s.hiddenAt === null || now - s.hiddenAt > BACKUP_REMINDER_MS
+}
+
+export async function hideBackupReminder(d: StateraDB = db) {
+  await d.meta.put({ key: 'promemoriaBackup', value: Date.now() })
 }
 
 function isRecordList(v: unknown): v is { id: string }[] {

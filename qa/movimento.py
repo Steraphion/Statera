@@ -17,7 +17,7 @@ budget scorre al nuovo valore in --duration-slow. Poi le stesse prove con «ridu
 """
 import asyncio, re, json
 from playwright.async_api import async_playwright
-BASE = "http://localhost:4173"
+from comune import BASE, CHROME
 PIN = "274913"
 results = []
 def check(name, ok, info=""):
@@ -149,6 +149,7 @@ async def run(b, p, label, opts, phone):
     check(f"{label}: riaperto durante l'uscita, il pannello è visibile e attivo", ok and st == [{"open": True, "leaving": False}], json.dumps(st))
     await pg.get_by_label("Importo (€)").fill("4,20")
     check(f"{label}: e si può scrivere", await pg.get_by_label("Importo (€)").input_value() == "4,20")
+    await pg.get_by_label("Importo (€)").fill("")  # con qualcosa di scritto chiederebbe conferma (v0.38)
     await slow(0.1)
     await pg.keyboard.press("Escape"); await pg.wait_for_timeout(60)
     an = await pg.evaluate(ANIMS)
@@ -429,7 +430,7 @@ async def run_screens(b, p, label, opts, reduced=False):
 
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         phone = {**p.devices["Pixel 7"]}
         pc = {"viewport": {"width": 1366, "height": 800}}
         await run(b, p, "Android", phone, True)

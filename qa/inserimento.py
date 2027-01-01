@@ -1,7 +1,7 @@
 """Collaudo Fase 4.1: inserimento rapido (dati di esempio)."""
 import asyncio, re, json
 from playwright.async_api import async_playwright
-BASE = "http://localhost:4173"
+from comune import BASE, CHROME
 results = []
 def check(name, ok, info=""):
     results.append(ok); print(("PASS " if ok else "FAIL ") + name + (f"  [{info}]" if info and not ok else ""))
@@ -15,7 +15,7 @@ async def open_new(pg):
     await pg.get_by_role("button", name=re.compile("^(Nuovo movimento|Movimento)$")).first.click(); await pg.wait_for_selector("dialog[open]")
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         for label, opts in [("Android", {**p.devices["Pixel 7"]}), ("PC", {"viewport": {"width": 1366, "height": 800}})]:
             print(f"\n===== {label} =====")
             ctx = await b.new_context(**opts, locale="it-IT"); pg = await ctx.new_page(); errs = []
@@ -73,13 +73,14 @@ async def main():
                 await pg.get_by_label("Descrizione").press("ArrowDown"); await pg.get_by_label("Descrizione").press("Enter")
                 check(f"{label}: scelta con frecce e Invio", await pg.locator("#desc-suggestions").count() == 0 and await pg.get_by_label("Descrizione").input_value() == "Conad")
             await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
-            if await pg.locator("dialog[open]").count(): await pg.get_by_role("button", name=re.compile("Chiudi")).first.click()
+            await pg.get_by_role("button", name="Scarta").click(); await pg.wait_for_timeout(300)  # conferma (v0.38)
             # niente suggerimenti per un'entrata
             await open_new(pg)
             await pg.get_by_role("radio", name="Entrata").click()
             await pg.get_by_label("Descrizione").fill("co")
             check(f"{label}: suggerimenti solo dello stesso tipo", await pg.locator("#desc-suggestions button").count() == 0)
             await pg.keyboard.press("Escape"); await pg.wait_for_timeout(300)
+            await pg.get_by_role("button", name="Scarta").click(); await pg.wait_for_timeout(300)
             # 3) scorciatoie dell'icona
             await pg.goto(BASE + "/#/movimenti/nuova-entrata"); await pg.wait_for_selector("dialog[open]")
             check(f"{label}: scorciatoia Nuova entrata", await pg.get_by_role("radio", name="Entrata").is_checked())

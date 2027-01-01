@@ -1,14 +1,14 @@
 """Collaudo movimenti ricorrenti (dati di esempio)."""
 import asyncio, re, datetime
 from playwright.async_api import async_playwright
-BASE = "http://localhost:4173"
+from comune import BASE, CHROME, NOW
 results = []
 def check(name, ok, info=""):
     results.append(ok); print(("PASS " if ok else "FAIL ") + name + (f"  [{info}]" if info and not ok else ""))
 def sel(pg, label):
     return pg.locator("label.field", has=pg.locator("span", has_text=re.compile(f"^{re.escape(label)}$"))).locator("select")
 def months_ago(n, day):
-    t = datetime.date.today(); m = t.month - n; y = t.year
+    t = NOW; m = t.month - n; y = t.year
     while m <= 0: m += 12; y -= 1
     return f"{y}-{m:02d}-{day:02d}"
 async def alive(pg):
@@ -17,10 +17,10 @@ async def alive(pg):
       r.onsuccess = () => { q.result.close(); res(r.result.filter(t => t.deletedAt === null).map(t => [t.date, t.description, t.parts[0].amount]).sort()) } } })""")
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         for label, opts in [("Android", {**p.devices["Pixel 7"]}), ("PC", {"viewport": {"width": 1366, "height": 800}})]:
             print(f"\n===== {label} =====")
-            ctx = await b.new_context(**opts, locale="it-IT"); pg = await ctx.new_page(); errs = []
+            ctx = await b.new_context(**opts, locale="it-IT"); await ctx.clock.set_fixed_time(NOW); pg = await ctx.new_page(); errs = []
             pg.on("pageerror", lambda e: errs.append(str(e))); pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
             await pg.goto(BASE + "/#/conti"); await pg.wait_for_selector("nav"); await pg.wait_for_timeout(400)
             await pg.get_by_role("button", name="Conto").first.click()

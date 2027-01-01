@@ -17,7 +17,7 @@ Sul telefono nessuna di queste cose.
 """
 import asyncio, re, datetime, os
 from playwright.async_api import async_playwright
-BASE = os.environ.get("QA_BASE", "http://localhost:4173")
+from comune import BASE, CHROME
 SAMPLE = open(os.path.join(os.path.dirname(__file__), "anno-di-esempio.js")).read()
 results = []
 def check(name, ok, info=""):
@@ -308,7 +308,7 @@ async def telefono(b, p):
 
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         for label, scheme in [("PC", "light"), ("PC scuro", "dark")]:
             print(f"\n===== {label} =====")
             ctx = await b.new_context(viewport={"width": 1280, "height": 900}, locale="it-IT", color_scheme=scheme, timezone_id="Europe/Rome")

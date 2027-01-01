@@ -87,6 +87,24 @@ describe('primo collegamento', () => {
     expect(m.categories).toHaveLength(4)
   })
 
+  it('ricollega anche le ripartizioni; due parti nella stessa categoria si sommano', () => {
+    const remote = snap({ categories: [cat('R-svago', 'Svago')] })
+    const split = (id: string, ...parts: [string, number][]) =>
+      tx(id, { categoryId: parts[0][0], splits: parts.map(([categoryId, amount]) => ({ categoryId, amount })) })
+    const local = snap({
+      categories: [cat('L-svago', 'Svago'), cat('L-svago2', 'svago'), cat('L-casa', 'Casa')],
+      transactions: [
+        split('t1', ['L-casa', 700], ['L-svago', 300]),
+        split('t2', ['L-casa', 400], ['L-svago', 350], ['L-svago2', 250]),
+        split('t3', ['L-svago', 60], ['L-svago2', 40]),
+      ],
+    })
+    const t = unifyForFirstLink(local, remote).transactions
+    expect(t[0]).toMatchObject({ categoryId: 'L-casa', splits: [{ categoryId: 'L-casa', amount: 700 }, { categoryId: 'R-svago', amount: 300 }] })
+    expect(t[1]).toMatchObject({ categoryId: 'R-svago', splits: [{ categoryId: 'L-casa', amount: 400 }, { categoryId: 'R-svago', amount: 600 }] })
+    expect(t[2]).toMatchObject({ categoryId: 'R-svago', splits: [] })
+  })
+
   it('le categorie iniziali hanno lo stesso id su ogni dispositivo', () => {
     expect(seedId('uscita', 'Spesa alimentare')).toBe('seed-uscita-spesa-alimentare')
     expect(seedId('uscita', 'Casa', 'Affitto/mutuo')).toBe('seed-uscita-casa-affitto-mutuo')

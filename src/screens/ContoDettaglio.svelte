@@ -11,6 +11,7 @@
   import CategoryIcon from '../components/CategoryIcon.svelte'
   import { ACCOUNT_ICONS } from '../lib/categoryIcon'
   import { db } from '../lib/data/db'
+  import { today } from '../lib/data/util'
   import { router } from '../lib/router.svelte'
   import { live } from '../lib/data/live.svelte'
   import { useRefs } from '../lib/data/refs.svelte'
@@ -24,7 +25,9 @@
   const txs = live(() => db.transactions.toArray(), [] as Transaction[])
 
   const account = $derived(refs.value.accountMap.get(id))
-  const balance = $derived(account ? accountBalance(account, txs.value) : null)
+  const balance = $derived(account ? accountBalance(account, txs.value, today()) : null)
+  /** Con i movimenti già registrati con data futura: si mostra solo se cambia qualcosa. */
+  const future = $derived(account ? accountBalance(account, txs.value) : null)
   const ledger = $derived(account ? accountLedger(account, txs.value) : [])
 
   /** Estratto conto diviso per mese. */
@@ -38,6 +41,17 @@
     }
     return groups
   })
+
+  // Con anni di movimenti disegnare tutto l'elenco blocca il telefono per secondi: si mostrano i mesi più
+  // recenti (mesi interi, almeno PAGE righe) e gli altri su richiesta
+  const PAGE = 100
+  let rowsShown = $state(PAGE)
+  const visibleMonths = $derived.by(() => {
+    let n = 0
+    const end = months.findIndex((g) => (n += g.entries.length) >= rowsShown)
+    return end < 0 ? months : months.slice(0, end + 1)
+  })
+  const hidden = $derived(months.length - visibleMonths.length)
 
   // Conto eliminato (o indirizzo sbagliato): si torna all'elenco
   $effect(() => {
@@ -61,6 +75,9 @@
       {#if balance.vouchers !== null}
         <span class="sub">{formatVouchers(balance.vouchers)} da {formatEuro(account.voucherValue ?? 0)}</span>
       {/if}
+      {#if future && future.amount !== balance.amount}
+        <span class="sub num">Con i movimenti futuri: {formatEuro(future.amount)}</span>
+      {/if}
       <AccountCards {account} cards={refs.value.cards} accounts={refs.value.accounts} />
       {#if !account.archived}
         <button class="btn btn-soft btn-small align" onclick={() => (aligning = true)}>
@@ -69,7 +86,7 @@
       {/if}
   </section>
 
-  {#each months as g (g.month)}
+  {#each visibleMonths as g (g.month)}
     <h2 class="section-title">{formatMonth(parseDay(`${g.month}-01`))}</h2>
     <Card>
       <ul class="list">
@@ -91,6 +108,11 @@
     </Card>
   {/each}
 
+  {#if hidden > 0}
+    <button class="btn more" onclick={() => (rowsShown += PAGE)}>
+      Mostra i mesi precedenti ({hidden})
+    </button>
+  {:else}
   <h2 class="section-title">Inizio</h2>
   <Card>
     <div class="start">
@@ -106,6 +128,7 @@
       I movimenti segnati "non incide" hanno una data precedente al saldo iniziale: compaiono nei totali del mese ma
       non cambiano il saldo, perché sono già compresi nel saldo iniziale.
     </p>
+  {/if}
   {/if}
 
   <div class="fab-space" aria-hidden="true"></div>
@@ -181,6 +204,11 @@
 
   .start .name {
     font-weight: 600;
+  }
+
+  .more {
+    width: 100%;
+    margin-top: var(--space-4);
   }
 
   .note {

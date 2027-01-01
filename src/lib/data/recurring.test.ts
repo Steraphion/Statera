@@ -75,7 +75,7 @@ describe('ripetizioni automatiche', () => {
     await rec.processRecurring('2026-12-31', d)
     expect((await alive()).map((t) => t.date).sort()).toEqual(['2026-11-02', '2026-11-16'])
     const r2 = await rec.createRecurring(input({ description: 'Altro' }), { frequency: 'mensile', date: '2026-11-01', endDate: null, auto: true }, '2026-11-01', d)
-    await rec.setRecurringPaused(r2.id, true, d)
+    await rec.setRecurringPaused(r2.id, true, '2026-11-01', d)
     expect(await rec.processRecurring('2027-03-01', d)).toBe(0)
   })
 

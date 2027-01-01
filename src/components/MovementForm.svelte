@@ -8,6 +8,7 @@
   import Segmented from './Segmented.svelte'
   import DeleteButton from './DeleteButton.svelte'
   import CategoryPicker from './CategoryPicker.svelte'
+  import CategoryIcon from './CategoryIcon.svelte'
   import CategoryForm from './CategoryForm.svelte'
   import DateField from './DateField.svelte'
   import * as mv from '../lib/data/transactions'
@@ -63,7 +64,7 @@
   const conf0 = untrack(() => confirm)
   const fav0 = untrack(() => template)
   /** Modello da cui partire (ripetizione in modifica o da confermare, oppure un preferito). */
-  const tpl: (Pick<Recurring, 'type' | 'parts' | 'categoryId' | 'toAccountId' | 'description'> & { notes?: string }) | null =
+  const tpl: (Pick<Recurring, 'type' | 'parts' | 'categoryId' | 'toAccountId' | 'description'> & { notes?: string; tags?: string[] }) | null =
     rec0 ?? conf0?.r ?? fav0 ?? null
   const initType = orig?.type ?? tpl?.type ?? null
   const last = untrack(() => lastSources)
@@ -99,9 +100,9 @@
   let endDate = $state(rec0?.endDate ?? '')
   const dateLabel = rec0 ? 'Prossima data' : 'Data'
   // Etichette
-  let tags = $state<string[]>(orig?.tags ?? [])
+  let tags = $state<string[]>([...(orig?.tags ?? tpl?.tags ?? [])])
   let tagText = $state('')
-  let showTags = $state((orig?.tags?.length ?? 0) > 0)
+  let showTags = $state((orig?.tags?.length ?? tpl?.tags?.length ?? 0) > 0)
 
   // Ripartizione su più categorie
   interface SplitRow {
@@ -199,10 +200,16 @@
     return /^\d+$/.test(t) ? Number(t) : NaN
   }
 
+  /** Valore di un buono: in modifica quello di allora (come al salvataggio), altrimenti quello di oggi. */
+  function voucherValue(key: string): number {
+    const a = optionOf(key)?.account
+    return orig?.parts.find((p) => p.accountId === a?.id && p.voucherValue)?.voucherValue ?? a?.voucherValue ?? 0
+  }
+
   function rowAmount(r: PartRow): number | null {
     if (isVoucher(r.source)) {
       const n = intOf(r.vouchersText)
-      return Number.isInteger(n) && n > 0 ? n * (optionOf(r.source)?.account.voucherValue ?? 0) : null
+      return Number.isInteger(n) && n > 0 ? n * voucherValue(r.source) : null
     }
     const c = evalAmount(r.amountText)
     return c !== null && c > 0 ? c : null
@@ -316,6 +323,11 @@
     }
   }
 
+  // ---------- Categorie più usate (telefono): scelte rapide sotto l'importo ----------
+  const quickCats = $derived(
+    !columns.pc && !orig && !tpl && type !== 'trasferimento' && !splitMode ? mv.frequentCategories(history, type, categories) : [],
+  )
+
   // ---------- Categoria nuova, creata senza lasciare il movimento ----------
   let newCategory = $state(false)
   /** Colore della nuova categoria: il prossimo della serie, come in Altro → Categorie. */
@@ -399,6 +411,27 @@
     return [...names]
   })
 
+  // ---------- Modifiche non salvate ----------
+  /**
+   * Quello che l'utente ha scritto. In un movimento nuovo tipo, fonte e data da soli non contano (sono proposte
+   * già pronte, si rifanno in un attimo); in modifica conta tutto.
+   */
+  function written(): string {
+    const typed = [
+      parts.map((p) => [p.amountText, p.vouchersText]),
+      categoryId,
+      description,
+      notes,
+      tags,
+      tagText,
+      splitRows.map((r) => [r.categoryId, r.amountText]),
+      favName,
+      endDate,
+    ]
+    return JSON.stringify(orig || tpl ? [typed, type, parts.map((p) => p.source), date, toAccountId, repeat, mode] : typed)
+  }
+  let start = untrack(written)
+
   async function save(addAnother: boolean) {
     error = ''
     for (const r of parts) {
@@ -435,17 +468,23 @@
     }
     busy = true
     try {
-      if (favorite) {
+      const schedule = { frequency: (repeat || 'mensile') as Frequency, date, endDate: endDate || null, auto: mode === 'auto' }
+      const write = async () => {
+        if (rec0) await rec.updateRecurring(rec0.id, input, schedule)
+        else if (conf0) await rec.confirmOccurrence(conf0.r, input, conf0.date)
+        else if (orig) await mv.updateMovement(orig.id, input)
+        else if (repeat) await rec.createRecurring(input, schedule, today())
+        else return (await mv.createMovement(input)).id
+      }
+      const writeWithFavorite = async () => {
         const catName = categories.find((c) => c.id === input.categoryId)?.name ?? ''
         const fav = favAmount ? input : { ...input, parts: input.parts.map((p) => ({ ...p, amount: 0, vouchers: null })) }
-        await withTimeout(tp.createTemplate(favName.trim() || tp.suggestedName(input, catName), fav))
+        await tp.createTemplate(favName.trim() || tp.suggestedName(input, catName), fav)
+        return write()
       }
-      const schedule = { frequency: (repeat || 'mensile') as Frequency, date, endDate: endDate || null, auto: mode === 'auto' }
-      if (rec0) await withTimeout(rec.updateRecurring(rec0.id, input, schedule))
-      else if (conf0) await withTimeout(rec.confirmOccurrence(conf0.r, input, conf0.date))
-      else if (orig) await withTimeout(mv.updateMovement(orig.id, input))
-      else if (repeat) await withTimeout(rec.createRecurring(input, schedule, today()))
-      else markChanged((await withTimeout(mv.createMovement(input))).id) // la nuova riga si apre nell'elenco
+      // Preferito e movimento insieme, o nessuno dei due: riprovando dopo un errore non nasce un preferito doppio
+      const id = await withTimeout(favorite ? db.transaction('rw', db.tables, writeWithFavorite) : write())
+      if (id) markChanged(id) // la nuova riga si apre nell'elenco
       if (addAnother) {
         parts = [{ source: parts[0].source, amountText: '', vouchersText: '' }]
         description = ''
@@ -461,6 +500,7 @@
         showTags = false
         splitMode = false
         splitRows = []
+        start = written()
         savedCount++
         amountInput?.focus()
       } else {
@@ -527,7 +567,7 @@
   }
 </script>
 
-<Sheet {title} {onclose} {error} wide={columns.pc} noAutoauth>
+<Sheet {title} {onclose} {error} wide={columns.pc} noAutoauth unsaved={() => !busy && written() !== start}>
   {#if options.length === 0}
     <p class="empty-note">Per registrare un movimento crea prima un conto nella sezione Conti.</p>
   {:else}
@@ -605,6 +645,16 @@
             {#if isExpression(parts[0].amountText)}
               <span class="hint num" role="status">{calc !== null ? `= ${formatEuro(calc)}` : 'Calcolo non valido'}</span>
             {/if}
+          </div>
+        {/if}
+
+        {#if quickCats.length > 1}
+          <div class="quick-cats" role="group" aria-label="Categorie più usate">
+            {#each quickCats as c (c.id)}
+              <button type="button" class="quick-cat" class:active={categoryId === c.id} aria-pressed={categoryId === c.id} onclick={() => (categoryId = c.id)}>
+                <CategoryIcon category={c} size="s" />{c.name}
+              </button>
+            {/each}
           </div>
         {/if}
 
@@ -869,9 +919,7 @@
             <span>Ripeti</span>
             <select use:pickerAction class="input" bind:value={repeat}>
               {#if !rec0}<option value="">Non si ripete</option>{/if}
-              <option value="settimanale">Ogni settimana</option>
-              <option value="mensile">Ogni mese</option>
-              <option value="annuale">Ogni anno</option>
+              {#each Object.entries(rec.FREQUENCY_LABELS) as [value, label] (value)}<option {value}>{label}</option>{/each}
             </select>
             {#if repeat}
               <span class="hint">
@@ -880,6 +928,12 @@
               </span>
             {/if}
           </label>
+          {#if repeat && splitMode}
+            <p class="warn">
+              La divisione tra più categorie vale solo per il primo movimento: i successivi andranno interi nella categoria
+              con la parte più grande.
+            </p>
+          {/if}
           {#if repeat}
             <div class="field">
               <span>Registrazione</span>
@@ -926,7 +980,7 @@
         label="Elimina ripetizione"
         onconfirm={() => act(() => rec.deleteRecurring(rec0.id))}
       />
-      <button type="button" class="btn" onclick={() => act(() => rec.setRecurringPaused(rec0.id, !rec0.paused))}>
+      <button type="button" class="btn" onclick={() => act(() => rec.setRecurringPaused(rec0.id, !rec0.paused, today()))}>
         {rec0.paused ? 'Riprendi' : 'Sospendi'}
       </button>
     {:else if conf0}
@@ -1097,6 +1151,39 @@
     align-self: flex-start;
     padding: 0;
     min-height: var(--size-cat-s);
+  }
+
+  /* Categorie più usate (telefono): una riga che scorre, sotto l'importo, visibile anche col tastierino */
+  .quick-cats {
+    display: flex;
+    gap: var(--space-2);
+    margin: 0 calc(-1 * var(--space-5));
+    padding: 0 var(--space-5);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .quick-cat {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--size-touch);
+    padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-full);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .quick-cat.active {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
   }
 
   /* Sotto l'elenco delle categorie: «+ Nuova categoria» e «Dividi tra più categorie» */

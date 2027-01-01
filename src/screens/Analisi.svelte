@@ -37,8 +37,10 @@
   const endMonth = $derived(a.kind === 'mese' ? a.month : `${a.month.slice(0, 4)}-12`)
   const series = $derived(an.monthlySeries(all.value, endMonth, 12))
   const pace = $derived(a.kind === 'mese' ? an.monthPace(all.value, a.month, today()) : null)
+  /** Mese in corso: si confrontano gli stessi giorni (dal 1° a oggi), non un mese a metà con mesi interi. */
+  const sameDays = $derived(a.kind === 'mese' && a.month === monthOf(today()) ? Number(today().slice(8, 10)) : null)
   const changes = $derived(
-    a.kind === 'mese' ? an.categoryChanges(all.value, a.month, 'uscita', refs.value.categories).slice(0, 5) : [],
+    a.kind === 'mese' ? an.categoryChanges(all.value, a.month, 'uscita', refs.value.categories, 3, sameDays ?? 31).slice(0, 5) : [],
   )
   const tagTotals = $derived(an.byTag(rows))
   const worth = $derived(an.netWorthSeries(refs.value.accounts, all.value, endMonth, today(), 12))
@@ -167,6 +169,9 @@
   <Card>
     <div class="card-head">
       <h2>Rispetto alla media dei 3 mesi prima</h2>
+      {#if sameDays !== null}
+        <p class="head-sub">{sameDays === 1 ? 'Solo il 1° giorno di ogni mese' : `Stessi giorni: dal 1° al ${sameDays} di ogni mese`}</p>
+      {/if}
     </div>
     <ul class="changes">
       {#each changes as c (c.category.id)}
@@ -451,6 +456,13 @@
   :global(.l-larga) .tile .value {
     font-size: var(--amount-m);
     letter-spacing: var(--tracking-tighter);
+  }
+
+  .head-sub {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
   }
 
   .card-head {

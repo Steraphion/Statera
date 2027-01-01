@@ -68,6 +68,25 @@ describe('importazione', () => {
     expect(items.map((i) => [i.type, i.amount, i.categoryGuessed])).toEqual([['uscita', 4520, true], ['entrata', 30000, true], [null, 0, false], ['uscita', 4520, true]])
     expect(items[0].categoryId).toBe(repo.seedId('uscita', 'Altro'))
     expect(items[2].problem).toContain('Importo')
-    expect(items[3].duplicate).toBe(true)
+    // Due righe uguali nel file sono due movimenti veri; reimportandolo sono due doppioni, non uno
+    expect(items[3].duplicate).toBe(false)
+    const acc = await repo.createAccount({ name: 'Conto', type: 'conto_corrente', initialBalance: 0, initialDate: '2026-01-01', voucherValue: null, initialVouchers: null, color: 's1' }, d)
+    expect(await im.importItems(items, acc.id, true, d)).toBe(3)
+    const existing = await d.transactions.toArray()
+    const again = (rows2: string[][]) => im.buildImport(rows2, im.guessMapping(rows[0]), { accountId: acc.id, categories: cats, existing, hasHeader: true }).map((i) => i.duplicate)
+    expect(again(rows)).toEqual([true, true, false, true])
+    expect(again([...rows, rows[1]])).toEqual([true, true, false, true, false]) // una terza volta è nuova
+  })
+  it('tutto o niente: se una riga non si può registrare non ne resta nessuna', async () => {
+    const d = new StateraDB('import-3')
+    await d.open()
+    await repo.ensureSeeded(d)
+    const acc = await repo.createAccount({ name: 'Conto', type: 'conto_corrente', initialBalance: 0, initialDate: '2026-01-01', voucherValue: null, initialVouchers: null, color: 's1' }, d)
+    const cats = await d.categories.toArray()
+    const rows = im.parseCsv('Data;Descrizione;Importo\n03/11/2026;Uno;-1,00\n04/11/2026;Due;-2,00')
+    const items = im.buildImport(rows, im.guessMapping(rows[0]), { accountId: acc.id, categories: cats, existing: [], hasHeader: true })
+    items[1].categoryId = 'inesistente'
+    await expect(im.importItems(items, acc.id, true, d)).rejects.toThrow(/Categoria/)
+    expect(await d.transactions.count()).toBe(0)
   })
 })

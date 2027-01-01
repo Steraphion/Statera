@@ -1,4 +1,4 @@
-import type { Account, Base, Card, Category, Goal, Recurring, Template, Transaction } from '../data/types'
+import type { Account, Base, Card, Category, Goal, Recurring, Split, Template, Transaction } from '../data/types'
 import { normalize } from '../data/transactions'
 
 /** Tutti i dati sincronizzati. */
@@ -134,6 +134,16 @@ export function unifyForFirstLink(local: Snapshot, remote: Snapshot): Snapshot {
       categoryId !== r.categoryId || toAccountId !== r.toAccountId || parts.some((p, i) => p.source !== r.parts[i].source)
     return changed ? { ...r, parts, categoryId, toAccountId, updatedAt: now } : r
   }
+  /** Ripartizione ricollegata; due parti finite nella stessa categoria diventano una (somma invariata). */
+  function remapSplits(splits: Split[]): Split[] {
+    const sums = new Map<string, number>()
+    for (const s of splits) {
+      const id = catMap.get(s.categoryId) ?? s.categoryId
+      sums.set(id, (sums.get(id) ?? 0) + s.amount)
+    }
+    // Con una parte sola non è più una ripartizione: basta categoryId
+    return sums.size < 2 ? [] : [...sums].map(([categoryId, amount]) => ({ categoryId, amount }))
+  }
   const remapCategory = (c: Category): Category =>
     c.parentId && catMap.has(c.parentId) ? { ...c, parentId: catMap.get(c.parentId)!, updatedAt: now } : c
 
@@ -151,6 +161,7 @@ export function unifyForFirstLink(local: Snapshot, remote: Snapshot): Snapshot {
     transactions: local.transactions.map((t) => {
       const changed =
         (t.categoryId && catMap.has(t.categoryId)) ||
+        t.splits?.some((s) => catMap.has(s.categoryId)) ||
         (t.toAccountId && accMap.has(t.toAccountId)) ||
         t.parts.some((p) => accMap.has(p.accountId) || (p.cardId && cardMap.has(p.cardId)))
       if (!changed) return t
@@ -160,11 +171,15 @@ export function unifyForFirstLink(local: Snapshot, remote: Snapshot): Snapshot {
         cardId: p.cardId ? (cardMap.get(p.cardId) ?? p.cardId) : null,
       }))
       const toAccountId = t.toAccountId ? (accMap.get(t.toAccountId) ?? t.toAccountId) : null
+      const splits = t.splits ? remapSplits(t.splits) : undefined
+      // Come in transactions.ts: la categoria di un movimento ripartito è quella della parte più grande
+      const main = splits?.length ? [...splits].sort((a, b) => b.amount - a.amount)[0].categoryId : t.categoryId
       return {
         ...t,
-        categoryId: t.categoryId ? (catMap.get(t.categoryId) ?? t.categoryId) : null,
+        categoryId: main ? (catMap.get(main) ?? main) : null,
         toAccountId,
         parts,
+        ...(splits ? { splits } : {}),
         accountIds: [...new Set([...parts.map((p) => p.accountId), ...(toAccountId ? [toAccountId] : [])])],
         updatedAt: now,
       }

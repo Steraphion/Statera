@@ -174,11 +174,14 @@ export function buildImport(
 ): ImportItem[] {
   const body = opts.hasHeader ? rows.slice(1) : rows
   const cell = (r: string[], f: Field) => (mapping[f] !== undefined ? (r[mapping[f]!] ?? '').trim() : '')
-  const seen = new Set(
-    opts.existing
-      .filter((t) => t.deletedAt === null && t.accountIds.includes(opts.accountId) && t.type !== 'trasferimento')
-      .map((t) => `${t.date}|${t.type}|${total(t)}|${normalize(t.description).trim()}`),
-  )
+  // Quante volte ogni movimento c'è già: due righe uguali nel file (es. due caffè lo stesso giorno) sono due
+  // movimenti veri, ed è un doppione solo la riga che ha già il suo movimento registrato
+  const present = new Map<string, number>()
+  for (const t of opts.existing) {
+    if (t.deletedAt !== null || !t.accountIds.includes(opts.accountId) || t.type === 'trasferimento') continue
+    const k = `${t.date}|${t.type}|${total(t)}|${normalize(t.description).trim()}`
+    present.set(k, (present.get(k) ?? 0) + 1)
+  }
   return body.map((r, i) => {
     const date = parseDate(cell(r, 'date'))
     const signed = parseAmount(cell(r, 'amount'))
@@ -196,8 +199,9 @@ export function buildImport(
     const cat = type ? findCategory(opts.categories, type, cell(r, 'category'), cell(r, 'subcategory')) : { id: null, guessed: false }
     if (!problem && type && !cat.id) problem = 'Nessuna categoria disponibile'
     const key = `${date}|${type}|${amount}|${normalize(description).trim()}`
-    const duplicate = !problem && seen.has(key)
-    if (!problem && !duplicate) seen.add(key) // righe ripetute nello stesso file: la seconda è un doppione
+    const left = problem ? 0 : (present.get(key) ?? 0)
+    const duplicate = left > 0
+    if (duplicate) present.set(key, left - 1)
     return {
       line: i + (opts.hasHeader ? 2 : 1),
       date,
@@ -218,8 +222,15 @@ export function buildImport(
   })
 }
 
-/** Importa le righe valide (saltando i doppioni se richiesto). Restituisce quanti movimenti sono stati creati. */
+/**
+ * Importa le righe valide (saltando i doppioni se richiesto), tutte o nessuna: se una non si può registrare non
+ * resta un'importazione a metà. Restituisce quanti movimenti sono stati creati.
+ */
 export async function importItems(items: ImportItem[], accountId: string, skipDuplicates: boolean, d: StateraDB = db): Promise<number> {
+  return d.transaction('rw', [d.transactions, d.meta, d.accounts, d.cards, d.categories], async () => importAll(items, accountId, skipDuplicates, d))
+}
+
+async function importAll(items: ImportItem[], accountId: string, skipDuplicates: boolean, d: StateraDB): Promise<number> {
   let n = 0
   for (const it of items) {
     if (it.problem || !it.date || !it.type || !it.categoryId) continue

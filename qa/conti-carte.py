@@ -1,7 +1,7 @@
 """Collaudo v0.35: conti divisi per tipo, carte di debito sotto il loro conto, carte prepagate a parte (dati di esempio)."""
 import asyncio, re, json
 from playwright.async_api import async_playwright
-BASE = "http://localhost:4173"
+from comune import BASE, CHROME
 results = []
 def check(name, ok, info=""):
     results.append(ok); print(("PASS " if ok else "FAIL ") + name + (f"  [{info}]" if info and not ok else ""))
@@ -24,7 +24,7 @@ async def open_account(pg, name):
     await pg.locator("#conti-list a.list-row", has_text=name).first.click(); await pg.wait_for_timeout(450)
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         for label, opts in [("Android", {**p.devices["Pixel 7"]}), ("PC", {"viewport": {"width": 1440, "height": 900}})]:
             print(f"\n===== {label} =====")
             pc = label == "PC"

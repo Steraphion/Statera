@@ -129,6 +129,24 @@ describe('sincronizzazione tra due dispositivi', () => {
     expect(await altro.transactions.count()).toBe(2)
   }, 30_000)
 
+  it('primo collegamento interrotto: non cambia nulla e si riprova con la stessa scelta', async () => {
+    const tel = await device()
+    await repo.createAccount({ ...base, name: 'Conto', type: 'conto_corrente', initialBalance: 0 }, tel)
+    await core.syncOnce(tel, drive, key)
+    const pc = await device()
+    await repo.createAccount({ ...base, name: 'Da buttare', type: 'contanti', initialBalance: 0 }, pc)
+    const before = await core.readLocal(pc)
+    const read = drive.read.bind(drive)
+    drive.read = async () => { throw new Error('rete caduta') }
+    await expect(core.prepareFirstLink(pc, drive, key, 'replace')).rejects.toThrow(/rete/)
+    expect(await core.readLocal(pc)).toEqual(before)
+    drive.read = read
+    await core.prepareFirstLink(pc, drive, key, 'replace')
+    await core.syncOnce(pc, drive, key)
+    expect((await pc.accounts.toArray()).map((a) => a.name)).toEqual(['Conto'])
+    expect((await pc.accounts.toArray()).map((a) => a.id)).toEqual((await tel.accounts.toArray()).map((a) => a.id))
+  }, 30_000)
+
   it('una modifica fatta durante la sincronizzazione non viene sovrascritta', async () => {
     const tel = await device()
     const conto = await repo.createAccount({ ...base, name: 'Conto', type: 'conto_corrente', initialBalance: 0 }, tel)

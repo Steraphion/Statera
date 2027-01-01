@@ -21,6 +21,8 @@
     [] as Recurring[],
   )
 
+  const fixed = $derived(rec.monthlyFixed(list.value, refs.value.accountMap))
+
   let sheet = $state<{ recurring?: Recurring } | null>(null)
 
   function title(r: Recurring): string {
@@ -51,6 +53,20 @@
   Stipendio, affitto, abbonamenti, buoni pasto: Statera li registra da sola alla data prevista, oppure te li chiede se
   l'importo cambia ogni volta. Puoi anche creare una ripetizione da un nuovo movimento, scegliendo "Ripeti".
 </p>
+
+{#if fixed.income || fixed.expense}
+  <Card>
+    <section aria-labelledby="fixed-title">
+      <h2 id="fixed-title">Al mese, in media</h2>
+      <dl class="fixed">
+        <div><dt>Entrate fisse</dt><dd class="num" class:income={fixed.income > 0}>{formatEuro(fixed.income)}</dd></div>
+        <div><dt>Uscite fisse</dt><dd class="num">{formatEuro(fixed.expense)}</dd></div>
+        <div><dt>Differenza</dt><dd class="num">{formatEuro(fixed.income - fixed.expense)}</dd></div>
+      </dl>
+      <p class="fixed-note">Una spesa annuale conta per un dodicesimo. Trasferimenti e ripetizioni sospese sono esclusi.</p>
+    </section>
+  </Card>
+{/if}
 
 <Card>
   {#if list.ready && list.value.length === 0}
@@ -105,6 +121,34 @@
     color: var(--color-text-muted);
   }
 
+
+  h2 {
+    margin-bottom: var(--space-3);
+    font-size: var(--text-lg);
+  }
+
+  .fixed {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin: 0;
+  }
+
+  .fixed dt {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+
+  .fixed dd {
+    margin: 0;
+    font-weight: 700;
+  }
+
+  .fixed-note {
+    margin-top: var(--space-3);
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
 
   .main .sub {
     font-size: var(--text-xs);

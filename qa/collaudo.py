@@ -1,8 +1,8 @@
 """Collaudo end-to-end di Statera (dati di esempio)."""
 import asyncio, re, json, sys, os
 from playwright.async_api import async_playwright
+from comune import BASE, CHROME, OUT
 
-BASE = "http://localhost:4173"
 results = []
 
 def check(name, ok, info=""):
@@ -233,7 +233,7 @@ async def run_flow(b, label, ctx_opts, m):
     await pg.locator("label.field", has=pg.locator("span", has_text=re.compile("^Ripeti la password$"))).locator("input").fill("password del backup")
     async with pg.expect_download() as dl:
         await tap(pg.get_by_role("button", name="Scarica il backup"), m)
-    d = await dl.value; path = f"/home/claude/qa/{label}-backup.json"; await d.save_as(path)
+    d = await dl.value; path = f"{OUT}/{label}-backup.json"; await d.save_as(path)
     txt = open(path).read()
     check(f"{label}: file esportato protetto (illeggibile)", "statera-backup-cifrato" in txt and "Pranzo" not in txt and d.suggested_filename.startswith("statera-backup-protetto-"))
     await tap(pg.get_by_role("button", name="Elimina tutti i dati"), m)
@@ -297,7 +297,7 @@ async def recovery_test(b):
 
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         await run_flow(b, "Android", {**p.devices["Pixel 7"], "color_scheme": "dark", "accept_downloads": True}, True)
         await run_flow(b, "PC", {"viewport": {"width": 1366, "height": 768}, "color_scheme": "light", "accept_downloads": True}, False)
         await recovery_test(b)

@@ -6,6 +6,8 @@
   import MovementRow from '../components/MovementRow.svelte'
   import PendingCard from '../components/PendingCard.svelte'
   import FavoritesBar from '../components/FavoritesBar.svelte'
+  import BackupReminder from '../components/BackupReminder.svelte'
+  import BudgetAlert from '../components/BudgetAlert.svelte'
   import SetupGuide from '../components/SetupGuide.svelte'
   import MonthRecapCard from '../components/MonthRecapCard.svelte'
   import MonthCalendar from '../components/MonthCalendar.svelte'
@@ -17,6 +19,7 @@
   import { today } from '../lib/data/util'
   import { formatDay, formatEuro, formatMonth, monthOf, parseDay, shiftMonth } from '../lib/format'
   import { ui } from '../lib/ui.svelte'
+  import { toast } from '../lib/toast.svelte'
   import { screen } from '../lib/screen.svelte'
   import { enterIf, leaveIf } from '../lib/motion'
   import { columns } from '../lib/columns.svelte'
@@ -44,6 +47,7 @@
       error: (e) => {
         ready()
         console.error('Errore di lettura movimenti', e)
+        toast.show('Non riesco a leggere i movimenti. Chiudi Statera e riaprila.')
       },
     })
     return () => sub.unsubscribe()
@@ -141,6 +145,7 @@
 
 {#if refs.ready}
   <SetupGuide hasAccounts={!noAccounts} onnew={() => (sheet = {})} />
+  <BackupReminder />
 {/if}
 </div>
 
@@ -233,6 +238,11 @@
   </div>
 </div>
 </div>
+
+{#if !columns.pc && refs.ready && loaded && isCurrentMonth}
+  <!-- Su PC il budget è già nella colonna di destra -->
+  <BudgetAlert {rows} month={ui.month} categories={refs.value.categories} />
+{/if}
 
 {#if !noAccounts && loaded && rows.length > 0 && !molto}
   <div class="view">

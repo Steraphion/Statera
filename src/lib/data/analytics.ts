@@ -183,6 +183,8 @@ export interface CategoryChange {
 /**
  * Categorie (principali) che nel mese cambiano di più rispetto alla media dei `months` mesi precedenti.
  * Si mostrano solo differenze che contano: almeno 10 € e almeno il 20%.
+ * Con `throughDay` (mese in corso) si confrontano gli stessi giorni: dal 1° a quel giorno, sia qui sia nei mesi
+ * prima. Altrimenti a inizio mese ogni categoria risulterebbe «meno della media» solo perché il mese non è finito.
  */
 export function categoryChanges(
   rows: Transaction[],
@@ -190,7 +192,13 @@ export function categoryChanges(
   kind: CategoryKind,
   categories: Category[],
   months = 3,
+  throughDay = 31,
 ): CategoryChange[] {
+  if (throughDay < 31) {
+    // L'ultimo giorno di un mese corto vale come mese intero (il 30 aprile si confronta con tutto marzo)
+    const whole = throughDay >= Number(lastDay(month).slice(8))
+    if (!whole) rows = rows.filter((t) => Number(t.date.slice(8, 10)) <= throughDay)
+  }
   const now = new Map(byCategory(periodRows(rows, { kind: 'mese', month }), kind, categories).map((g) => [g.category.id, g]))
   const past = new Map<string, number>()
   for (let i = 1; i <= months; i++) {
@@ -254,11 +262,12 @@ export interface WorthPoint {
 
 /**
  * Patrimonio (somma dei saldi) alla fine di ciascuno degli ultimi `n` mesi.
- * Contano i conti non eliminati già iniziati a quella data (anche quelli archiviati poi).
+ * Contano i conti attivi già iniziati a quella data: gli stessi del patrimonio in Conti (`netWorth`), così
+ * l'ultimo punto coincide con quel totale. Quelli archiviati non contano.
  * Per il mese in corso: alla data di oggi.
  */
 export function netWorthSeries(accounts: Account[], rows: Transaction[], endMonth: string, todayStr: string, n = 12): WorthPoint[] {
-  const alive = accounts.filter((a) => a.deletedAt === null)
+  const alive = accounts.filter((a) => a.deletedAt === null && !a.archived)
   // Un solo passaggio sui movimenti in ordine di data, con un saldo progressivo per conto: prima si
   // ricalcolava il saldo di ogni conto da capo per ciascun mese (12 volte tutti i movimenti), e con
   // qualche anno di dati era la parte più lenta di Analisi. Stesso risultato di accountBalance().

@@ -6,8 +6,8 @@ Uso: `npm run build && npx vite preview --port 4173` e poi `python3 qa/profili.p
 """
 import asyncio, re
 from playwright.async_api import async_playwright
+from comune import BASE, CHROME
 
-BASE = "http://localhost:4173"
 results = []
 def check(name, ok, info=""):
     results.append((name, bool(ok)))
@@ -38,7 +38,7 @@ async def databases(pg):
 
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         for label, opts in (("telefono", {**p.devices["Pixel 7"]}), ("PC", {"viewport": {"width": 1366, "height": 800}})):
             ctx = await b.new_context(**opts, locale="it-IT")
             pg = await ctx.new_page(); errs = []

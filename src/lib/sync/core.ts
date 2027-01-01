@@ -130,12 +130,18 @@ export async function syncOnce(d: StateraDB, drive: DriveLike, key: CryptoKey): 
  * - 'merge': unione; conti, carte e categorie con lo stesso nome diventano una cosa sola.
  * Se il dispositivo non ha dati inseriti dall'utente, si prendono semplicemente quelli di Drive.
  */
-export async function firstLink(
-  d: StateraDB,
-  drive: DriveLike,
-  key: CryptoKey,
-  mode: 'merge' | 'replace',
-): Promise<SyncResult> {
+export async function firstLink(d: StateraDB, drive: DriveLike, key: CryptoKey, mode: 'merge' | 'replace'): Promise<SyncResult> {
+  await prepareFirstLink(d, drive, key, mode)
+  return syncOnce(d, drive, key)
+}
+
+/**
+ * Prima metà del primo collegamento: porta sul dispositivo i dati di Drive secondo `mode`, senza scrivere su
+ * Drive. Va completata PRIMA di segnare il dispositivo come collegato: se la rete cade qui non è cambiato nulla
+ * e si riprova; collegandolo prima, la sincronizzazione successiva unirebbe i dati senza rispettare la scelta
+ * (doppioni, o dati che si volevano sostituire).
+ */
+export async function prepareFirstLink(d: StateraDB, drive: DriveLike, key: CryptoKey, mode: 'merge' | 'replace') {
   const files = await drive.list()
   const remote = await readRemote(drive, key, findFile(files, DATA_FILE))
   if (remote) {
@@ -143,7 +149,6 @@ export async function firstLink(
     if (mode === 'replace' || !hasUserData(local)) await replaceLocal(d, remote)
     else await replaceLocal(d, unifyForFirstLink(local, remote))
   }
-  return syncOnce(d, drive, key)
 }
 
 // ---------- backup giornalieri su Drive ----------
