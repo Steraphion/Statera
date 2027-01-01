@@ -1,7 +1,7 @@
 """Collaudo Fase 5.3: vista calendario e obiettivi di risparmio (orologio fisso, dati di esempio)."""
 import asyncio, re, os, datetime, json
 from playwright.async_api import async_playwright
-BASE = "http://localhost:4173"
+from comune import BASE, CHROME
 SAMPLE = open(os.path.join(os.path.dirname(__file__), "anno-di-esempio.js")).read()
 results = []
 def check(name, ok, info=""):
@@ -14,7 +14,7 @@ async def new_account(pg, name, typ, saldo, date="2025-11-30"):
     await pg.get_by_role("button", name="Salva").click(); await pg.wait_for_timeout(300)
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         for label, opts in [("Android", {**p.devices["Pixel 7"]}), ("PC", {"viewport": {"width": 1366, "height": 800}})]:
             print(f"\n===== {label} =====")
             ctx = await b.new_context(**opts, locale="it-IT"); pg = await ctx.new_page(); errs = []

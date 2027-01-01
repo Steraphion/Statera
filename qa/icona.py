@@ -7,8 +7,8 @@ Uso: `npm run build && npx vite preview --port 4173` e poi `python3 qa/icona.py`
 """
 import asyncio, json, struct
 from playwright.async_api import async_playwright
+from comune import BASE, CHROME
 
-BASE = "http://localhost:4173"
 results = []
 def check(name, ok, info=""):
     results.append(ok); print(("PASS " if ok else "FAIL ") + name + (f"  [{info}]" if info and not ok else ""))
@@ -26,7 +26,7 @@ INDACO = [83, 90, 166]
 
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         ctx = await b.new_context(viewport={"width": 1366, "height": 800}, locale="it-IT", color_scheme="light")
         pg = await ctx.new_page(); errs = []
         pg.on("pageerror", lambda e: errs.append(str(e))); pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)

@@ -13,12 +13,14 @@ export interface Balance {
  * - Uscita: diminuisce il conto della parte (una carta scala dal suo conto collegato,
  *   che è già indicato in part.accountId).
  * - Trasferimento: diminuisce il conto della parte, aumenta toAccountId.
+ * - `until` ('AAAA-MM-GG', compreso): si ferma a quel giorno. Il saldo mostrato è sempre quello di oggi;
+ *   senza `until` contano anche i movimenti con data futura.
  */
-export function accountBalance(account: Account, transactions: Transaction[]): Balance {
+export function accountBalance(account: Account, transactions: Transaction[], until?: string): Balance {
   let amount = account.initialBalance
   let vouchers = account.type === 'buoni_pasto' ? (account.initialVouchers ?? 0) : null
   for (const t of transactions) {
-    if (t.deletedAt !== null || t.date < account.initialDate) continue
+    if (t.deletedAt !== null || t.date < account.initialDate || (until !== undefined && t.date > until)) continue
     const e = effectOn(account.id, t)
     amount += e.amount
     if (vouchers !== null) vouchers += e.vouchers
@@ -27,13 +29,12 @@ export function accountBalance(account: Account, transactions: Transaction[]): B
 }
 
 /** Patrimonio: somma dei saldi dei conti attivi (non archiviati, non cancellati). */
-export function netWorth(accounts: Account[], transactions: Transaction[]): number {
+export function netWorth(accounts: Account[], transactions: Transaction[], until?: string): number {
   return accounts
     .filter((a) => a.deletedAt === null && !a.archived)
-    .reduce((sum, a) => sum + accountBalance(a, transactions).amount, 0)
+    .reduce((sum, a) => sum + accountBalance(a, transactions, until).amount, 0)
 }
 
-/** Conti a cui si può collegare una carta di debito. */
 /**
  * Gruppi della schermata Conti, in quest'ordine: i conti correnti (con sotto le loro carte), le carte
  * prepagate (hanno un saldo loro), poi contanti, buoni pasto e altri conti.
@@ -55,10 +56,10 @@ export interface AccountGroup {
 }
 
 /** Conti divisi per tipo, solo i gruppi non vuoti; l'ordine dentro il gruppo è quello dei conti passati. */
-export function accountGroups(accounts: Account[], transactions: Transaction[]): AccountGroup[] {
+export function accountGroups(accounts: Account[], transactions: Transaction[], until?: string): AccountGroup[] {
   return ACCOUNT_GROUPS.map((g) => {
     const list = accounts.filter((a) => a.type === g.type)
-    return { ...g, accounts: list, total: list.reduce((s, a) => s + accountBalance(a, transactions).amount, 0) }
+    return { ...g, accounts: list, total: list.reduce((s, a) => s + accountBalance(a, transactions, until).amount, 0) }
   }).filter((g) => g.accounts.length > 0)
 }
 

@@ -1,14 +1,14 @@
 """Collaudo Fase 5.1: riepilogo del mese, ritmo e stima, confronti, patrimonio (orologio fisso, dati di esempio)."""
 import asyncio, re, os, datetime
 from playwright.async_api import async_playwright
-BASE = "http://localhost:4173"
+from comune import BASE, CHROME
 results = []
 def check(name, ok, info=""):
     results.append(ok); print(("PASS " if ok else "FAIL ") + name + (f"  [{info}]" if info and not ok else ""))
 SAMPLE = open(os.path.join(os.path.dirname(__file__), "anno-di-esempio.js")).read()
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         for label, opts in [("Android", {**p.devices["Pixel 7"]}), ("PC", {"viewport": {"width": 1366, "height": 800}})]:
             print(f"\n===== {label} =====")
             ctx = await b.new_context(**opts, locale="it-IT"); pg = await ctx.new_page(); errs = []
@@ -31,7 +31,14 @@ async def main():
             check(f"{label}: mese passato: media al giorno, senza stima", await pace.count() == 1 and "al giorno" in await pace.inner_text() and "stima" not in await pace.inner_text())
             await pg.get_by_role("button", name="Oggi").click(); await pg.wait_for_timeout(400)
             check(f"{label}: mese in corso: stima di fine mese", "a questo ritmo" in await pace.inner_text() and "(stima)" in await pace.inner_text())
+            # Mese in corso: stessi giorni dei mesi prima. Il 5 novembre è in linea con i primi 5 giorni dei mesi
+            # prima, quindi nessun falso «meno» (fino alla v0.37 quasi tutte le categorie lo avevano)
             ch = pg.locator(".changes .change")
+            less = await ch.filter(has_text="▼ meno").count()
+            check(f"{label}: a inizio mese nessun falso «meno della media»", less == 0, str(less))
+            await pg.clock.set_fixed_time(datetime.datetime(2026, 11, 20, 10, 0))
+            await pg.reload(); await pg.wait_for_selector("nav"); await pg.wait_for_timeout(800)
+            check(f"{label}: confronto sugli stessi giorni, scritto", await pg.get_by_text("Stessi giorni: dal 1° al 20 di ogni mese").count() == 1)
             check(f"{label}: confronto con la media", await ch.count() >= 1, str(await ch.count()))
             first = await ch.first.inner_text() if await ch.count() else ""
             check(f"{label}: confronto con direzione scritta (non solo colore)", ("più" in first or "meno" in first or "nuova" in first) and "media di" in first, first.replace("\n", " "))

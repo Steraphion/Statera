@@ -3,7 +3,7 @@ import { db, type StateraDB } from './db'
 import type { Account, Card, Category, Split, Transaction, TransactionPart, TransactionType } from './types'
 import { baseFields, today } from './util'
 import { accountBalance } from './balances'
-import { ensureAdjustCategory } from './repo'
+import { ADJUST_CATEGORY_NAME, ensureAdjustCategory, seedId } from './repo'
 
 /**
  * "Con cosa": la fonte di un movimento può essere un conto oppure una carta.
@@ -450,6 +450,27 @@ export function filterMovements(
     return true
   })
   return sortMovements(out)
+}
+
+// ---------- Categorie più usate ----------
+
+/**
+ * Categorie (attive) più usate per questo tipo di movimento, dalla più usata: le scelte rapide sotto l'importo.
+ * Le rettifiche del saldo non contano: non le sceglie l'utente.
+ */
+export function frequentCategories(rows: Transaction[], type: TransactionType, categories: Category[], limit = 5): Category[] {
+  const map = new Map(categories.map((c) => [c.id, c]))
+  const count = new Map<string, number>()
+  for (const t of rows) {
+    if (t.deletedAt !== null || t.type !== type) continue
+    for (const s of categoryShares(t)) count.set(s.categoryId, (count.get(s.categoryId) ?? 0) + 1)
+  }
+  return [...count]
+    .map(([id, n]) => ({ c: map.get(id), n }))
+    .filter((x): x is { c: Category; n: number } => !!x.c && x.c.deletedAt === null && !x.c.archived && x.c.kind === type && x.c.id !== seedId(x.c.kind, ADJUST_CATEGORY_NAME))
+    .sort((a, b) => b.n - a.n || a.c.name.localeCompare(b.c.name, 'it'))
+    .slice(0, limit)
+    .map((x) => x.c)
 }
 
 // ---------- Suggerimenti mentre si scrive la descrizione ----------

@@ -1,12 +1,12 @@
 """Collaudo v0.25: icona delle categorie (scelta nel modulo, salvataggio, elenco e scelta della categoria)."""
-import asyncio, re, json
+import asyncio, re, json, os
 from playwright.async_api import async_playwright
-BASE = "http://localhost:4173"
+from comune import BASE, CHROME
 results = []
 def check(name, ok, info=""):
     results.append(ok); print(("PASS " if ok else "FAIL ") + name + (f"  [{info}]" if info and not ok else ""))
 # primo tracciato di ogni icona Lucide e numero di icone delle categorie, letti dal file generato
-ICONS_TS = open("src/lib/icons.ts", encoding="utf-8").read()
+ICONS_TS = open(os.path.join(os.path.dirname(__file__), "..", "src/lib/icons.ts"), encoding="utf-8").read()
 N_CATEGORY_ICONS = len(re.findall(r"^  [a-z0-9]+: '", ICONS_TS.split("CATEGORY_ICONS = {")[1].split("}")[0], re.M))
 FIRST = {}
 for m in re.finditer(r"^  '([a-z0-9-]+)': (\[.*\]),$", ICONS_TS, re.M):
@@ -31,7 +31,7 @@ async def save(pg):
     await pg.locator("dialog").get_by_role("button", name="Salva", exact=True).click(); await pg.wait_for_timeout(400)
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         for label, opts in [("Android", {**p.devices["Pixel 7"], "color_scheme": "light"}), ("PC scuro", {"viewport": {"width": 1366, "height": 800}, "color_scheme": "dark"})]:
             print(f"\n===== {label} =====")
             ctx = await b.new_context(**opts, locale="it-IT"); pg = await ctx.new_page(); errs = []

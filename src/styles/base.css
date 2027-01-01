@@ -491,6 +491,11 @@ a.list-row {
   color: inherit;
 }
 
+.balance-box .bb-note {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+}
+
 .balance-box .bb-pill {
   margin-top: var(--space-1);
   padding: var(--space-1) var(--space-3);

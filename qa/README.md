@@ -6,8 +6,14 @@ Prove automatiche nel browser (Chrome + Playwright per Python), con soli dati di
   (anche pagamento misto), saldi, dettaglio conto, ricerca, categorie, backup/ripristino, 5 ricariche di fila,
   uso senza rete, schermata di recupero con database non apribile.
   Uso: `npm run build && npx vite preview --port 4173` e poi `python3 qa/collaudo.py`.
-- `aggiornamento.py` — verifica il passaggio da una versione all'altra (avviso "Aggiorna", dati intatti).
-  Richiede due build in cartelle separate servite su `localhost:4174`.
+  Indirizzo, Chrome e cartella delle foto sono in `comune.py` e si cambiano con `QA_BASE`, `QA_CHROME` e `QA_OUT`. I
+  collaudi che dipendono dalla data hanno l'orologio fisso al 14/11/2026.
+- `affidabilita.py` — v0.38: conferma prima di perdere un movimento a metà (Esc, Chiudi, sfondo; trascinamento da
+  dentro a fuori su PC), saldi di oggi coi movimenti futuri a parte, categorie più usate sopra il tastierino, riga del
+  budget al limite, dettaglio del conto a pezzi, cadenza di 3 mesi con etichette, fisse al mese, promemoria del
+  backup, categoria usata che non si elimina. Su Android e PC. Uso come `collaudo.py`.
+- `aggiornamento.py` — verifica il passaggio da una versione all'altra (avviso "Aggiorna", dati intatti). Uso:
+  `python3 qa/aggiornamento.py <build vecchia> <build nuova>` (le serve da solo su `localhost:4174`).
 - `profili.py` — profili sul dispositivo (v0.36.1): il profilo con i dati nascosto dalla 0.36.0 ricompare con conti e
   movimenti e ci si torna, rimozione di un profilo vuoto (e del suo database), conferma prima di un profilo nuovo,
   ritorno al profilo di prima; telefono e PC. Uso come `collaudo.py`.

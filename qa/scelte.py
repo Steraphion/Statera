@@ -2,7 +2,7 @@
 Android); il campo vero riceve il valore. Su PC restano i campi del sistema. Uso come collaudo.py."""
 import asyncio, json, re, sys
 from playwright.async_api import async_playwright
-BASE = "http://localhost:4173"
+from comune import BASE, CHROME, NOW
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else None
 results = []
 def check(name, ok, info=""):
@@ -14,11 +14,11 @@ def sheet(pg, title):
     return pg.locator("dialog[open]", has=pg.locator("h2", has_text=re.compile("^" + re.escape(title) + "$")))
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         for scheme in ("light", "dark"):
             label = f"Telefono {'chiaro' if scheme == 'light' else 'scuro'}"
             print(f"\n===== {label} =====")
-            ctx = await b.new_context(**p.devices["Pixel 7"], color_scheme=scheme, locale="it-IT"); pg = await ctx.new_page(); errs = []
+            ctx = await b.new_context(**p.devices["Pixel 7"], color_scheme=scheme, locale="it-IT"); await ctx.clock.set_fixed_time(NOW); pg = await ctx.new_page(); errs = []
             pg.on("pageerror", lambda e: errs.append(str(e))); pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
             await pg.goto(BASE + "/#/conti"); await pg.wait_for_selector("nav", state="attached"); await pg.wait_for_timeout(400)
             await pg.evaluate(SPY)
@@ -95,7 +95,7 @@ async def main():
             await ctx.close()
         # --- PC: campi del sistema, nessun pannello
         print("\n===== PC =====")
-        ctx = await b.new_context(viewport={"width": 1366, "height": 800}, locale="it-IT"); pg = await ctx.new_page()
+        ctx = await b.new_context(viewport={"width": 1366, "height": 800}, locale="it-IT"); await ctx.clock.set_fixed_time(NOW); pg = await ctx.new_page()
         await pg.goto(BASE + "/#/conti"); await pg.wait_for_timeout(500)
         await pg.get_by_role("button", name="Conto").first.click(); await pg.wait_for_selector("dialog[open]")
         tipo = pg.get_by_label("Tipo")

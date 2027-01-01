@@ -9,6 +9,7 @@
   import { ACCOUNT_ICONS } from '../lib/categoryIcon'
   import { accountBalance, accountLedger, ledgerMonth } from '../lib/data/balances'
   import type { Refs } from '../lib/data/refs.svelte'
+  import { today } from '../lib/data/util'
   import * as mv from '../lib/data/transactions'
   import { ACCOUNT_TYPE_LABELS, type Account, type Transaction } from '../lib/data/types'
   import { formatDayMonth, formatEuro, formatMonth, formatShortDay, formatVouchers, parseDay, shiftMonth } from '../lib/format'
@@ -24,7 +25,9 @@
     month = $bindable(),
   }: { account: Account; transactions: Transaction[]; refs: Refs; month: string } = $props()
 
-  const balance = $derived(accountBalance(account, transactions))
+  const balance = $derived(accountBalance(account, transactions, today()))
+  /** Con i movimenti già registrati con data futura: si mostra solo se cambia qualcosa. */
+  const future = $derived(accountBalance(account, transactions))
   const ledger = $derived(accountLedger(account, transactions))
   const view = $derived(ledgerMonth(account, ledger, month))
   const monthName = $derived(formatMonth(parseDay(`${month}-01`)))
@@ -73,6 +76,9 @@
         <span class="num value" class:amount-neg={balance.amount < 0}>{formatEuro(balance.amount)}</span>
         {#if balance.vouchers !== null}
           <span class="sub">{formatVouchers(balance.vouchers)} da {formatEuro(account.voucherValue ?? 0)}</span>
+        {/if}
+        {#if future.amount !== balance.amount}
+          <span class="sub num">Con i movimenti futuri: {formatEuro(future.amount)}</span>
         {/if}
       </div>
     </div>

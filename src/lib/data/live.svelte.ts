@@ -1,5 +1,6 @@
 import { liveQuery } from 'dexie'
 import { screen } from '../screen.svelte'
+import { toast } from '../toast.svelte'
 
 /**
  * Collega una lettura dal database a uno stato reattivo:
@@ -21,6 +22,8 @@ export function live<T>(query: () => Promise<T>, initial: T): { readonly value: 
       error: (e) => {
         loaded()
         console.error('Errore di lettura dati', e)
+        // Senza avviso una schermata vuota sembrerebbe «nessun dato»
+        toast.show('Non riesco a leggere i dati. Chiudi Statera e riaprila.')
       },
     })
     return () => sub.unsubscribe()

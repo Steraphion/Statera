@@ -1,7 +1,7 @@
 """Collaudo v0.26: scelta del tema (Automatico/Chiaro/Scuro) e tastierino degli importi su telefono."""
 import asyncio, re, json
 from playwright.async_api import async_playwright
-BASE = "http://localhost:4173"
+from comune import BASE, CHROME
 results = []
 def check(name, ok, info=""):
     results.append(ok); print(("PASS " if ok else "FAIL ") + name + (f"  [{info}]" if info and not ok else ""))
@@ -35,7 +35,7 @@ def contrast(a, b):
 LIGHT_BG, DARK_BG = "rgb(244, 245, 251)", "rgb(14, 15, 22)"
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         for label, opts, phone in [("Android scuro", {**p.devices["Pixel 7"], "color_scheme": "dark"}, True), ("PC chiaro", {"viewport": {"width": 1366, "height": 800}, "color_scheme": "light"}, False)]:
             print(f"\n===== {label} =====")
             ctx = await b.new_context(**opts, locale="it-IT"); pg = await ctx.new_page(); errs = []

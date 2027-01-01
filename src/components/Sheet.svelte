@@ -12,6 +12,7 @@
     error = '',
     wide = false,
     noAutoauth = false,
+    unsaved,
   }: {
     title: string
     onclose: () => void
@@ -22,9 +23,27 @@
     wide?: boolean
     /** I tocchi qui dentro non rinnovano il permesso Google (modulo del movimento: non si disturba l'inserimento). */
     noAutoauth?: boolean
+    /** C'è qualcosa di scritto e non salvato? Allora Chiudi, Esc e il tocco fuori chiedono prima conferma. */
+    unsaved?: () => boolean
   } = $props()
 
   let dialog = $state<HTMLDialogElement>()
+  /** Si sta chiedendo se scartare quello che è stato scritto. */
+  let asking = $state(false)
+  let keepButton = $state<HTMLButtonElement>()
+  /** Chiusura decisa da noi (il pannello si sta smontando): l'evento close che segue non conta. */
+  let gone = false
+  /** Il tocco è iniziato sullo sfondo? Trascinando da dentro a fuori (selezione di un testo) non si chiude. */
+  let pressedOutside = false
+
+  function requestClose() {
+    if (!unsaved?.()) return onclose()
+    asking = true
+  }
+
+  $effect(() => {
+    if (asking) keepButton?.focus()
+  })
 
   $effect(() => {
     const opener = document.activeElement
@@ -32,6 +51,7 @@
     // Si chiude dopo l'animazione d'uscita (out:leave): Svelte smonta il pannello solo alla fine.
     // Il focus torna a chi l'aveva aperto, se nel frattempo non è andato altrove (es. il blocco).
     return () => {
+      gone = true
       dialog!.close()
       const now = document.activeElement
       if (opener instanceof HTMLElement && opener.isConnected && (!now || now === document.body)) {
@@ -49,17 +69,25 @@
   out:leave
   aria-label={title}
   oncancel={(e) => {
+    // Anche dalle scelte dentro il pannello (es. <input type="file">) risale un «cancel» che non ci riguarda
+    if (e.target !== dialog) return
     e.preventDefault()
-    onclose()
+    if (asking) asking = false
+    else requestClose()
   }}
+  onclose={(e) => {
+    // Due «indietro» di fila: il browser chiude la finestra senza chiedere, e la schermata deve saperlo
+    if (!gone && e.target === dialog) onclose()
+  }}
+  onpointerdown={(e) => (pressedOutside = e.target === dialog)}
   onclick={(e) => {
-    if (e.target === dialog) onclose()
+    if (e.target === dialog && pressedOutside) requestClose()
   }}
 >
   <div class="panel">
     <header>
       <h2>{title}</h2>
-      <button class="btn btn-ghost btn-small" onclick={onclose}>Chiudi</button>
+      <button class="btn btn-ghost btn-small" onclick={requestClose}>Chiudi</button>
     </header>
     <div class="body">
       {@render children()}
@@ -68,7 +96,13 @@
       <p class="error-box sheet-error" role="alert">{error}</p>
     {/if}
     <Keypad owner={dialog} />
-    {#if footer}
+    {#if asking}
+      <div class="ask" role="alertdialog" aria-label="Chiudere senza salvare?">
+        <p>Chiudere senza salvare? Quello che hai scritto andrà perso.</p>
+        <button type="button" class="btn btn-danger" onclick={onclose}>Scarta</button>
+        <button type="button" class="btn btn-primary" bind:this={keepButton} onclick={() => (asking = false)}>Continua a scrivere</button>
+      </div>
+    {:else if footer}
       <footer>{@render footer()}</footer>
     {/if}
   </div>
@@ -171,13 +205,20 @@
     margin: var(--space-2) var(--space-5) 0;
   }
 
-  footer {
+  footer,
+  .ask {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
     justify-content: flex-end;
     padding: var(--space-3) var(--space-5) var(--space-5);
     border-top: 1px solid var(--color-border);
+  }
+
+  .ask p {
+    flex-basis: 100%;
+    font-size: var(--text-sm);
+    font-weight: 600;
   }
 
   @media (min-width: 600px) {
@@ -227,7 +268,8 @@
 
     .wide header,
     .wide .body,
-    .wide footer {
+    .wide footer,
+    .wide .ask {
       padding-left: var(--space-6);
       padding-right: var(--space-6);
     }

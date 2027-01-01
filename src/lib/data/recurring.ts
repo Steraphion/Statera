@@ -1,5 +1,5 @@
 import { db, type StateraDB } from './db'
-import { checkMovement, createMovement, type MovementInput } from './transactions'
+import { checkMovement, cleanTags, createMovement, type MovementInput } from './transactions'
 import type { Frequency, Recurring } from './types'
 import { baseFields } from './util'
 
@@ -15,12 +15,16 @@ import { baseFields } from './util'
 const pad = (n: number) => String(n).padStart(2, '0')
 const fmt = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
+/** Durata del periodo: in settimane o in mesi (annuale = 12). */
+const WEEKS: Partial<Record<Frequency, number>> = { settimanale: 1, bisettimanale: 2 }
+const MONTHS: Partial<Record<Frequency, number>> = { mensile: 1, bimestrale: 2, trimestrale: 3, semestrale: 6, annuale: 12 }
+
 /** Data dell'occorrenza n° k (0 = data di inizio). */
 export function occurrence(r: Pick<Recurring, 'startDate' | 'frequency'>, k: number): string {
   const [y, m, d] = r.startDate.split('-').map(Number)
-  if (r.frequency === 'settimanale') return fmt(new Date(y, m - 1, d + 7 * k))
-  const months = r.frequency === 'mensile' ? k : 12 * k
-  const target = new Date(y, m - 1 + months, 1)
+  const weeks = WEEKS[r.frequency]
+  if (weeks) return fmt(new Date(y, m - 1, d + 7 * weeks * k))
+  const target = new Date(y, m - 1 + (MONTHS[r.frequency] ?? 12) * k, 1)
   const last = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()
   return fmt(new Date(target.getFullYear(), target.getMonth(), Math.min(d, last)))
 }
@@ -55,13 +59,22 @@ export function describeFrequency(r: Pick<Recurring, 'frequency' | 'startDate'>)
   const [y, m, d] = r.startDate.split('-').map(Number)
   const date = new Date(y, m - 1, d)
   if (r.frequency === 'settimanale') return `Ogni settimana, di ${WEEKDAY.format(date)}`
-  if (r.frequency === 'mensile') return d >= 29 ? `Ogni mese, il ${d} (o l'ultimo giorno)` : `Ogni mese, il giorno ${d}`
+  if (r.frequency === 'bisettimanale') return `Ogni 2 settimane, di ${WEEKDAY.format(date)}`
+  const months = MONTHS[r.frequency] ?? 12
+  if (months < 12) {
+    const every = months === 1 ? 'Ogni mese' : `Ogni ${months} mesi`
+    return d >= 29 ? `${every}, il ${d} (o l'ultimo giorno)` : `${every}, il giorno ${d}`
+  }
   return `Ogni anno, il ${DAY_MONTH.format(date)}`
 }
 
 export const FREQUENCY_LABELS: Record<Frequency, string> = {
   settimanale: 'Ogni settimana',
+  bisettimanale: 'Ogni 2 settimane',
   mensile: 'Ogni mese',
+  bimestrale: 'Ogni 2 mesi',
+  trimestrale: 'Ogni 3 mesi',
+  semestrale: 'Ogni 6 mesi',
   annuale: 'Ogni anno',
 }
 
@@ -75,6 +88,7 @@ export function toMovementInput(r: Recurring, date: string): MovementInput {
     toAccountId: r.toAccountId,
     description: r.description,
     notes: r.notes,
+    tags: r.tags ?? [],
   }
 }
 
@@ -94,6 +108,7 @@ function template(input: MovementInput) {
     toAccountId: input.type === 'trasferimento' ? input.toAccountId : null,
     description: input.description.trim().slice(0, 80),
     notes: input.notes.trim().slice(0, 500),
+    tags: cleanTags(input.tags),
   }
 }
 
@@ -160,8 +175,19 @@ export async function deleteRecurring(id: string, d: StateraDB = db) {
   await d.recurring.update(id, { deletedAt: Date.now(), updatedAt: Date.now() })
 }
 
-export async function setRecurringPaused(id: string, paused: boolean, d: StateraDB = db) {
-  await d.recurring.update(id, { paused, updatedAt: Date.now() })
+/**
+ * Sospende o riprende una ripetizione. Riprendendola si riparte dalla prossima data utile (oggi compreso):
+ * le date passate durante la sospensione non si recuperano, altrimenti un abbonamento sospeso per mesi
+ * registrerebbe di colpo tutti gli arretrati.
+ */
+export async function setRecurringPaused(id: string, paused: boolean, todayStr: string, d: StateraDB = db) {
+  await d.transaction('rw', d.recurring, async () => {
+    const r = await d.recurring.get(id)
+    if (!r || r.deletedAt !== null) throw new Error('Ripetizione non trovata')
+    let done = r.done
+    if (!paused) while (occurrence(r, done) < todayStr) done++
+    await d.recurring.update(id, { paused, done, updatedAt: Date.now() })
+  })
 }
 
 /** Segna come gestita l'occorrenza di quella data (registrata o saltata). */
@@ -225,6 +251,31 @@ export async function processRecurring(today: string, d: StateraDB = db): Promis
 export async function pendingConfirmations(today: string, d: StateraDB = db): Promise<{ r: Recurring; date: string }[]> {
   const list = (await d.recurring.toArray()).filter((r) => r.deletedAt === null && !r.auto && !r.paused)
   return list.flatMap((r) => dueDates(r, today, 12).map((date) => ({ r, date }))).sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/** Peso mensile di una ripetizione: 1 per le mensili, 1/3 per le trimestrali, 52/12 per le settimanali. */
+function perMonth(f: Frequency): number {
+  const weeks = WEEKS[f]
+  return weeks ? 52 / 12 / weeks : 1 / (MONTHS[f] ?? 12)
+}
+
+/**
+ * Entrate e uscite fisse al mese: ogni ripetizione attiva e non conclusa, rapportata al mese (un'assicurazione
+ * annuale pesa per un dodicesimo). I trasferimenti non contano.
+ */
+export function monthlyFixed(
+  list: Recurring[],
+  accounts: Map<string, { voucherValue: number | null }>,
+): { income: number; expense: number } {
+  let income = 0
+  let expense = 0
+  for (const r of list) {
+    if (r.deletedAt !== null || r.paused || r.type === 'trasferimento' || nextDate(r) === null) continue
+    const month = recurringTotal(r, accounts) * perMonth(r.frequency)
+    if (r.type === 'entrata') income += month
+    else expense += month
+  }
+  return { income: Math.round(income), expense: Math.round(expense) }
 }
 
 /** Importo totale previsto di un modello (i buoni pasto valgono al valore attuale del buono). */

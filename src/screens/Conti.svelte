@@ -49,11 +49,14 @@
 
   const active = $derived(data.value.accounts.filter((a) => !a.archived))
   const archived = $derived(data.value.accounts.filter((a) => a.archived))
-  const total = $derived(netWorth(data.value.accounts, data.value.transactions))
+  // Saldi di oggi: i movimenti con data futura si vedono a parte, sotto il totale
+  const now = today()
+  const total = $derived(netWorth(data.value.accounts, data.value.transactions, now))
+  const totalFuture = $derived(netWorth(data.value.accounts, data.value.transactions))
   const accountName = $derived(new Map(data.value.accounts.map((a) => [a.id, a.name])))
   const eligible = $derived(active.filter(cardEligible))
   /** Conti attivi divisi per tipo (conti correnti, carte prepagate, contanti…), ognuno col suo totale. */
-  const groups = $derived(accountGroups(active, data.value.transactions))
+  const groups = $derived(accountGroups(active, data.value.transactions, now))
   const canSort = $derived(groups.some((g) => g.accounts.length > 1))
 
   let showArchived = $state(false)
@@ -62,7 +65,6 @@
   let cardSheet = $state<{ card?: CardT } | null>(null)
   let goalSheet = $state<{ goal?: Goal } | null>(null)
   let goalAdd = $state<Goal | null>(null)
-  const now = today()
 
   // --- PC: elenco e dettaglio affiancati ---
   /** Mese del dettaglio: resta lo stesso passando da un conto all'altro. */
@@ -82,7 +84,8 @@
   // Area molto larga: terza colonna col saldo del conto a fine mese (12 mesi fino a quello del dettaglio)
   // e gli obiettivi di risparmio, che altrimenti stanno sotto l'elenco
   const molto = $derived(columns.at('molto'))
-  const series = $derived(current && molto ? netWorthSeries([current], data.value.transactions, detailMonth, today(), 12) : [])
+  // Anche di un conto archiviato, se è quello aperto (nel patrimonio invece non conta)
+  const series = $derived(current && molto ? netWorthSeries([{ ...current, archived: false }], data.value.transactions, detailMonth, today(), 12) : [])
 
   /** Mostra un altro conto senza riempire la cronologia (frecce ↑ ↓). */
   function show(id: string) {
@@ -124,10 +127,13 @@
   <span class="bb-label">Patrimonio</span>
   <span class="num bb-amount">{formatEuro(total)}</span>
   <span class="bb-pill">{active.length === 1 ? '1 conto attivo' : `${active.length} conti attivi`}{archived.length ? ` · ${archived.length} archiviat${archived.length === 1 ? 'o' : 'i'}` : ''}</span>
+  {#if totalFuture !== total}
+    <span class="bb-note num">Con i movimenti futuri: {formatEuro(totalFuture)}</span>
+  {/if}
 </section>
 
 {#snippet accountRow(a: Account)}
-  {@const b = accountBalance(a, data.value.transactions)}
+  {@const b = accountBalance(a, data.value.transactions, now)}
   {@const sel = current?.id === a.id}
   <li>
     <a class="list-row" class:selected={sel} aria-current={sel ? 'true' : undefined} href="#/conto/{a.id}">

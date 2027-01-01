@@ -1,7 +1,7 @@
 """Collaudo v0.36: categoria nuova creata dal modulo del movimento, senza perdere l'inserimento (dati di esempio)."""
 import asyncio, re
 from playwright.async_api import async_playwright
-BASE = "http://localhost:4173"
+from comune import BASE, CHROME
 results = []
 def check(name, ok, info=""):
     results.append(ok); print(("PASS " if ok else "FAIL ") + name + (f"  [{info}]" if info and not ok else ""))
@@ -20,7 +20,7 @@ async def amount(pg, pc, v):
     await pg.locator(".keypad").get_by_role("button", name="Fatto").click()
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         for label, opts in [("Android", {**p.devices["Pixel 7"]}), ("PC", {"viewport": {"width": 1440, "height": 900}})]:
             print(f"\n===== {label} =====")
             pc = label == "PC"

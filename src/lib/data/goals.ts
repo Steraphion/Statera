@@ -4,7 +4,7 @@ import type { Account, Goal, SwatchKey, Transaction } from './types'
 import { baseFields } from './util'
 
 /**
- * Obiettivi di risparmio. Il progresso è il saldo di un conto dedicato (es. "Risparmi")
+ * Obiettivi di risparmio. Il progresso è il saldo di oggi di un conto dedicato (es. "Risparmi")
  * oppure un importo accantonato segnato a mano.
  */
 
@@ -78,7 +78,7 @@ export interface GoalProgress {
 
 export function goalProgress(g: Goal, accounts: Account[], transactions: Transaction[], todayStr: string): GoalProgress {
   const acc = g.accountId ? accounts.find((a) => a.id === g.accountId) : undefined
-  const current = acc ? accountBalance(acc, transactions).amount : g.saved
+  const current = acc ? accountBalance(acc, transactions, todayStr).amount : g.saved
   const remaining = Math.max(0, g.target - current)
   const reached = current >= g.target
   let monthsLeft: number | null = null

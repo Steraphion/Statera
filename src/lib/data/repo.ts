@@ -1,12 +1,26 @@
 import { db, type StateraDB } from './db'
 import { isCategoryIconKey } from '../icons'
-import type { Account, AccountType, Card, Category, CategoryKind, SwatchKey } from './types'
+import type { Account, AccountType, Card, Category, CategoryKind, Recurring, SwatchKey, Template } from './types'
 import { baseFields, today } from './util'
 
 /*
  * Operazioni sui dati. Tutte le modifiche passano da qui, così
  * updatedAt e la cancellazione logica sono sempre gestiti allo stesso modo.
  */
+
+// ---------- Chi usa cosa ----------
+
+/**
+ * Ripetizioni e preferiti (non eliminati) che soddisfano `uses`, già scritti per un messaggio
+ * ("la ripetizione «Affitto»"), o null. Un conto o una categoria che servono a un modello non si eliminano:
+ * alla data prevista il movimento non si potrebbe più registrare.
+ */
+async function modelUsing(uses: (m: Recurring | Template) => boolean, d: StateraDB): Promise<string | null> {
+  const r = (await d.recurring.toArray()).find((x) => x.deletedAt === null && uses(x))
+  if (r) return r.description ? `la ripetizione «${r.description}»` : 'una ripetizione'
+  const t = (await d.templates.toArray()).find((x) => x.deletedAt === null && uses(x))
+  return t ? `il preferito «${t.name}»` : null
+}
 
 // ---------- Conti ----------
 
@@ -63,7 +77,10 @@ export async function createAccountWithCard(input: AccountInput, cardName: strin
 
 export async function updateAccount(id: string, input: AccountInput, d: StateraDB = db) {
   const data = normalizeAccount(input)
-  await d.transaction('rw', d.accounts, d.cards, async () => {
+  await d.transaction('rw', [d.accounts, d.cards, d.transactions, d.recurring, d.templates], async () => {
+    const prev = await d.accounts.get(id)
+    if (!prev || prev.deletedAt !== null) throw new Error('Conto non trovato')
+    await assertTypeChange(prev, data.type, d)
     await d.accounts.update(id, { ...data, updatedAt: Date.now() })
     // Un conto che non può più avere carte (es. diventato contanti) le perde
     if (data.type === 'contanti' || data.type === 'buoni_pasto') {
@@ -75,6 +92,38 @@ export async function updateAccount(id: string, input: AccountInput, d: StateraD
   })
 }
 
+/** Il tipo di un conto già usato non può cambiare se i movimenti esistenti non avrebbero più senso. */
+async function assertTypeChange(prev: Account, type: AccountType, d: StateraDB) {
+  if (prev.type === type) return
+  // Da o verso i buoni pasto i movimenti dovrebbero contare buoni invece di euro (o viceversa)
+  if (prev.type === 'buoni_pasto' || type === 'buoni_pasto') {
+    const who = (await accountHasTransactions(prev.id, d)) ? 'dei movimenti' : await modelUsing((m) => usesAccount(m, prev.id, []), d)
+    if (who) {
+      throw new Error(
+        `Il conto ha già ${who}: non può ${type === 'buoni_pasto' ? 'diventare un conto di' : 'smettere di essere un conto di'} buoni pasto. Crea un conto nuovo`,
+      )
+    }
+  }
+  // I contanti (e i buoni) non hanno carte: una carta già usata nei movimenti non si può togliere
+  if (type === 'contanti' || type === 'buoni_pasto') {
+    const cards = (await d.cards.where('accountId').equals(prev.id).toArray()).filter((c) => c.deletedAt === null)
+    for (const c of cards) await assertCardUnused(c, d, 'il conto non può cambiare tipo')
+  }
+}
+
+/** Il modello prende o versa su questo conto, direttamente o con una delle sue carte? */
+function usesAccount(m: Recurring | Template, accountId: string, cardIds: string[]): boolean {
+  return m.toAccountId === accountId || m.parts.some((p) => p.source === `a:${accountId}` || cardIds.some((c) => p.source === `c:${c}`))
+}
+
+async function assertCardUnused(c: Card, d: StateraDB, consequence: string) {
+  // Su tutti i movimenti: la carta può aver cambiato conto, e quelli vecchi restano sul conto di allora
+  const used = await d.transactions.filter((t) => t.deletedAt === null && t.parts.some((p) => p.cardId === c.id)).first()
+  if (used) throw new Error(`La carta «${c.name}» è usata in alcuni movimenti: ${consequence}`)
+  const who = await modelUsing((m) => m.parts.some((p) => p.source === `c:${c.id}`), d)
+  if (who) throw new Error(`La carta «${c.name}» serve per ${who}: ${consequence}`)
+}
+
 export async function setAccountArchived(id: string, archived: boolean, d: StateraDB = db) {
   await d.accounts.update(id, { archived, updatedAt: Date.now() })
 }
@@ -84,11 +133,18 @@ export async function accountHasTransactions(id: string, d: StateraDB = db): Pro
   return rows.some((t) => t.deletedAt === null)
 }
 
-/** Elimina un conto (e le sue carte). Non permesso se ha movimenti: in quel caso si archivia. */
+/**
+ * Elimina un conto (e le sue carte). Non permesso se ha movimenti (si archivia) o se serve a una ripetizione,
+ * a un preferito o a un obiettivo.
+ */
 export async function deleteAccount(id: string, d: StateraDB = db) {
   if (await accountHasTransactions(id, d)) {
     throw new Error('Il conto ha dei movimenti: puoi archiviarlo ma non eliminarlo')
   }
+  const cardIds = (await d.cards.where('accountId').equals(id).toArray()).filter((c) => c.deletedAt === null).map((c) => c.id)
+  const goal = (await d.goals.toArray()).find((g) => g.deletedAt === null && g.accountId === id)
+  const who = (await modelUsing((m) => usesAccount(m, id, cardIds), d)) ?? (goal ? `l'obiettivo «${goal.name}»` : null)
+  if (who) throw new Error(`Il conto serve per ${who}: prima modificalo o eliminalo, oppure archivia il conto`)
   const now = Date.now()
   await d.transaction('rw', d.accounts, d.cards, async () => {
     await d.accounts.update(id, { deletedAt: now, updatedAt: now })
@@ -127,10 +183,9 @@ export async function setCardArchived(id: string, archived: boolean, d: StateraD
 }
 
 export async function deleteCard(id: string, d: StateraDB = db) {
-  const rows = await d.transactions.toArray()
-  if (rows.some((t) => t.deletedAt === null && t.parts.some((p) => p.cardId === id))) {
-    throw new Error('La carta è usata in alcuni movimenti: puoi archiviarla ma non eliminarla')
-  }
+  const card = await d.cards.get(id)
+  if (!card || card.deletedAt !== null) throw new Error('Carta non trovata')
+  await assertCardUnused(card, d, 'puoi archiviarla ma non eliminarla')
   await d.cards.update(id, { deletedAt: Date.now(), updatedAt: Date.now() })
 }
 
@@ -206,6 +261,11 @@ export async function createCategory(input: CategoryInput, d: StateraDB = db): P
 
 export async function updateCategory(id: string, input: CategoryInput, d: StateraDB = db) {
   const data = await normalizeCategory(input, id, d)
+  const prev = await d.categories.get(id)
+  if (prev && prev.kind !== data.kind) {
+    const who = await categoryUser(await withChildren(id, d), d)
+    if (who) throw new Error(`La categoria è usata da ${who}: non può passare da ${prev.kind} a ${data.kind}. Crea una categoria nuova`)
+  }
   await d.transaction('rw', d.categories, async () => {
     await d.categories.update(id, { ...data, updatedAt: Date.now() })
     // Se cambia tipo, le sottocategorie lo seguono
@@ -236,15 +296,26 @@ export async function setCategoryArchived(id: string, archived: boolean, d: Stat
   })
 }
 
+/** La categoria e le sue sottocategorie non eliminate. */
+async function withChildren(id: string, d: StateraDB): Promise<string[]> {
+  const children = await d.categories.where('parentId').equals(id).toArray()
+  return [id, ...children.filter((c) => c.deletedAt === null).map((c) => c.id)]
+}
+
+/** Chi usa una di queste categorie (movimenti, anche solo in una ripartizione, ripetizioni, preferiti), o null. */
+async function categoryUser(ids: string[], d: StateraDB): Promise<string | null> {
+  const set = new Set(ids)
+  const used = await d.transactions
+    .filter((t) => t.deletedAt === null && ((t.categoryId !== null && set.has(t.categoryId)) || !!t.splits?.some((s) => set.has(s.categoryId))))
+    .first()
+  if (used) return 'alcuni movimenti'
+  return modelUsing((m) => m.categoryId !== null && set.has(m.categoryId), d)
+}
+
 export async function deleteCategory(id: string, d: StateraDB = db) {
-  const children = (await d.categories.where('parentId').equals(id).toArray()).filter(
-    (c) => c.deletedAt === null,
-  )
-  const ids = [id, ...children.map((c) => c.id)]
-  const used = await d.transactions.where('categoryId').anyOf(ids).toArray()
-  if (used.some((t) => t.deletedAt === null)) {
-    throw new Error('La categoria è usata in alcuni movimenti: puoi archiviarla ma non eliminarla')
-  }
+  const ids = await withChildren(id, d)
+  const who = await categoryUser(ids, d)
+  if (who) throw new Error(`La categoria è usata da ${who}: puoi archiviarla ma non eliminarla`)
   const now = Date.now()
   await d.transaction('rw', d.categories, async () => {
     for (const cid of ids) await d.categories.update(cid, { deletedAt: now, updatedAt: now })
@@ -356,7 +427,6 @@ export async function ensureSeeded(d: StateraDB = db) {
 
 // ---------- Ordine ----------
 
-/** Sposta un conto di una posizione (su = -1, giù = +1) tra i conti attivi. */
 /** Sposta un conto di un posto, dentro il suo gruppo (stesso tipo): Conti mostra i conti divisi per tipo. */
 export async function moveAccount(id: string, dir: -1 | 1, d: StateraDB = db) {
   await d.transaction('rw', d.accounts, async () => {

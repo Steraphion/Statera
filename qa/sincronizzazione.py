@@ -2,8 +2,8 @@
 import asyncio, json, re, sys, time, itertools
 from urllib.parse import urlparse, parse_qs, urlencode
 from playwright.async_api import async_playwright
+from comune import BASE, CHROME
 
-BASE = "http://localhost:4173"
 results = []
 def check(name, ok, info=""):
     results.append((name, bool(ok)))
@@ -135,7 +135,7 @@ async def wait_synced(pg, timeout=12):
 
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
 
         # ---------- Telefono: primo dispositivo ----------
         tctx, tel, terr = await new_device(b, p, "telefono", True)

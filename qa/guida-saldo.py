@@ -1,7 +1,7 @@
 """Collaudo Fase 4.3: guida al primo avvio, Allinea saldo, budget al giorno (dati di esempio)."""
 import asyncio, re, json, datetime, calendar
 from playwright.async_api import async_playwright
-BASE = "http://localhost:4173"
+from comune import BASE, CHROME
 results = []
 def check(name, ok, info=""):
     results.append(ok); print(("PASS " if ok else "FAIL ") + name + (f"  [{info}]" if info and not ok else ""))
@@ -12,7 +12,7 @@ async def store(pg, name):
 async def main():
     t = datetime.date.today(); days_left = calendar.monthrange(t.year, t.month)[1] - t.day + 1
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        b = await p.chromium.launch(executable_path=CHROME)
         for label, opts in [("Android", {**p.devices["Pixel 7"]}), ("PC", {"viewport": {"width": 1366, "height": 800}})]:
             print(f"\n===== {label} =====")
             ctx = await b.new_context(**opts, locale="it-IT", accept_downloads=True); pg = await ctx.new_page(); errs = []
