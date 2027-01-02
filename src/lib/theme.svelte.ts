@@ -1,7 +1,8 @@
 import {
+  CUSTOM_KEY,
+  CUSTOM_PALETTE,
+  CUSTOM_TOKENS_KEY,
   DEFAULT_PALETTE,
-  DEVICE_PALETTE,
-  DEVICE_TOKENS_KEY,
   PALETTE_KEY,
   parsePalette,
   parseThemePref,
@@ -13,7 +14,7 @@ import {
   type Theme,
   type ThemePref,
 } from './theme'
-import { paletteFrom, parseColor } from './dynamicPalette'
+import { CUSTOM_TOKENS, DEFAULT_CUSTOM, paletteFrom, parseColor, parseCustom, type CustomColors } from './dynamicPalette'
 
 /*
  * Tema e palette dell'app. Le scelte valgono per il dispositivo (tutti i profili) e stanno in
@@ -45,6 +46,17 @@ function readSeed(): string | null {
   }
 }
 
+function readCustom(): CustomColors {
+  try {
+    return parseCustom(localStorage.getItem(CUSTOM_KEY))
+  } catch {
+    return DEFAULT_CUSTOM
+  }
+}
+
+/** Il colore principale di Statera (Indaco morbido), se non se ne conosce un altro. */
+const STATERA_COLOR = '#535aa6'
+
 /** Il colore del sistema adesso, o null se il browser non lo comunica. */
 function readAccent(): string | null {
   if (typeof document === 'undefined' || !CSS.supports('color', 'AccentColor')) return null
@@ -64,11 +76,14 @@ class ThemeState {
   pref = $state<ThemePref>(read())
   current = $state<Theme>('light')
   palette = $state<PaletteId>(readPalette())
-  /** Colore primario da cui nasce la palette «Dal dispositivo» (null = non ancora indicato). */
+  /** Scelte di «Personalizza». */
+  custom = $state<CustomColors>(readCustom())
+  /** Ultimo colore principale comunicato dal dispositivo (null = mai). */
   seed = $state<string | null>(readSeed())
-  /** Il browser comunica il colore del sistema: la palette lo segue da sola. */
-  follows = $state(false)
-  readonly device = $derived(paletteFrom(this.seed ?? '#535aa6'))
+  /** Colore principale quando non è scelto a mano. */
+  readonly autoPrimary = $derived(this.seed ?? STATERA_COLOR)
+  /** I colori della palette «Personalizzata», chiari e scuri. */
+  readonly computed = $derived(paletteFrom(this.custom, this.autoPrimary))
 
   start() {
     this.syncAccent()
@@ -83,26 +98,24 @@ class ThemeState {
   /** Rilegge il colore del sistema; true se è cambiato. */
   private syncAccent(): boolean {
     const accent = readAccent()
-    this.follows = accent !== null
     if (!accent || accent === this.seed) return false
-    this.saveSeed(accent)
+    this.seed = accent
+    try {
+      localStorage.setItem(SEED_KEY, accent)
+    } catch {
+      // Archiviazione non disponibile: vale fino alla chiusura
+    }
     return true
   }
 
-  private saveSeed(color: string) {
-    this.seed = color
+  /** Cambia una o più scelte di «Personalizza»: si vedono subito. */
+  customize(change: Partial<CustomColors>) {
+    this.custom = { ...this.custom, ...change }
     try {
-      localStorage.setItem(SEED_KEY, color)
+      localStorage.setItem(CUSTOM_KEY, JSON.stringify(this.custom))
     } catch {
       // Archiviazione non disponibile: la scelta vale fino alla chiusura
     }
-  }
-
-  /** Colore primario indicato a mano (dove il browser non comunica quello del sistema). */
-  setSeed(color: string) {
-    const c = parseColor(color)
-    if (!c) return
-    this.saveSeed(c)
     this.apply()
   }
 
@@ -129,15 +142,16 @@ class ThemeState {
   }
 
   /** I colori calcolati vanno sullo stile di <html>, sopra quelli di tokens.css; con le altre palette si tolgono. */
-  private applyDevice(root: HTMLElement) {
-    const on = this.palette === DEVICE_PALETTE
-    for (const [name, value] of Object.entries(this.device[this.current])) {
-      if (on) root.style.setProperty(name, value)
+  private applyCustom(root: HTMLElement) {
+    const on = this.palette === CUSTOM_PALETTE
+    const values = this.computed[this.current]
+    for (const name of CUSTOM_TOKENS) {
+      if (on && values[name]) root.style.setProperty(name, values[name])
       else root.style.removeProperty(name)
     }
     try {
-      if (on) localStorage.setItem(DEVICE_TOKENS_KEY, JSON.stringify(this.device))
-      else localStorage.removeItem(DEVICE_TOKENS_KEY)
+      if (on) localStorage.setItem(CUSTOM_TOKENS_KEY, JSON.stringify(this.computed))
+      else localStorage.removeItem(CUSTOM_TOKENS_KEY)
     } catch {
       // Archiviazione non disponibile
     }
@@ -146,9 +160,9 @@ class ThemeState {
   private apply() {
     this.current = resolveTheme(this.pref, media?.matches ?? false)
     const root = document.documentElement
-    root.dataset.theme = this.current
+    root.dataset.theme = this.palette === CUSTOM_PALETTE ? this.computed.scheme[this.current] : this.current
     root.dataset.palette = this.palette
-    this.applyDevice(root)
+    this.applyCustom(root)
     // Colore della barra di sistema uguale allo sfondo del tema scelto
     const bg = getComputedStyle(root).getPropertyValue('--color-bg').trim()
     if (bg) for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.setAttribute('content', bg)

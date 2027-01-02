@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { contrast, paletteFrom, parseColor, type Tokens } from './dynamicPalette'
+import { contrast, CUSTOM_TOKENS, DEFAULT_CUSTOM, paletteFrom, parseColor, parseCustom, READY_COLORS, type CustomColors } from './dynamicPalette'
 
-describe('palette dal colore primario', () => {
+const with_ = (o: Partial<CustomColors>, seed = '#535aa6') => paletteFrom({ ...DEFAULT_CUSTOM, ...o }, seed)
+const ch = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+
+describe('palette personalizzata', () => {
   it('legge i colori nei formati del browser', () => {
     expect(parseColor('rgb(0, 117, 255)')).toBe('#0075ff')
     expect(parseColor('#ABC')).toBe('#aabbcc')
@@ -9,42 +12,85 @@ describe('palette dal colore primario', () => {
     for (const v of [null, '', 'AccentColor', 'rgba(0, 0, 0, 0)']) expect(parseColor(v)).toBeNull()
   })
 
-  it('contrasti a norma per qualsiasi colore, chiaro e scuro', () => {
-    const pairs: [string, string][] = [
-      ['text', 'bg'], ['text', 'surface'], ['text-muted', 'bg'], ['text-muted', 'surface'], ['on-primary', 'primary'],
-      ['accent', 'surface'], ['accent', 'accent-soft'], ['income', 'surface'], ['on-fab', 'fab'], ['primary', 'bg'],
-    ]
+  it('si legge sempre, qualunque combinazione di colori si scelga', () => {
+    const pairs = [
+      'text/bg', 'text/surface', 'text/surface-2', 'text-muted/bg', 'text-muted/surface', 'on-primary/primary', 'primary/bg', 'primary/surface',
+      'accent/surface', 'accent/bg', 'accent/accent-soft', 'income/surface', 'income/bg', 'danger/surface', 'danger/bg',
+    ].map((p) => p.split('/'))
     const low: string[] = []
-    const levels = ['00', '55', 'aa', 'ff']
-    for (const r of levels) for (const g of levels) for (const b of levels) {
-      const p = paletteFrom(`#${r}${g}${b}`)
-      for (const [name, t] of Object.entries(p) as [string, Tokens][]) {
-        expect(Object.values(t).every((v) => /^#[0-9a-f]{6}$/.test(v))).toBe(true)
-        for (const [x, y] of pairs) {
-          const v = contrast(t[`--color-${x}`], t[`--color-${y}`])
-          if (v < 4.5) low.push(`${r}${g}${b} ${name} ${x}/${y} ${v.toFixed(2)}`)
+    // Combinazioni sempre uguali a ogni prova (generatore con seme fisso), con molti grigi medi, bianchi e neri
+    let n = 7
+    const next = (m: number) => (n = (n * 48271) % 2147483647) % m
+    const levels = ['00', '40', '77', '80', 'aa', 'ff']
+    const any = () => (next(4) === 0 ? null : next(3) === 0 ? '#' + levels[next(6)].repeat(3) : '#' + levels[next(6)] + levels[next(6)] + levels[next(6)])
+    const ground = () => ({ bg: any(), surface: any(), balance: any(), text: any() })
+    for (let i = 0; i < 800; i++) {
+      const o: CustomColors = {
+        primary: any(), fab: any(), accent: any(), income: any(), expense: '#' + levels[next(6)].repeat(3),
+        light: ground(), dark: ground(), contrast: i % 2 ? 'alto' : 'normale',
+      }
+      const p = paletteFrom(o, any() ?? '#535aa6')
+      const min = i % 2 ? 7 : 4.5
+      for (const t of [p.light, p.dark]) {
+        const need = (a: string, b2: string, m: number) => {
+          const v = contrast(t[a as `--${string}`], t[b2 as `--${string}`])
+          if (!(v >= m)) low.push(`${JSON.stringify(o)} ${a}/${b2} ${v}`)
         }
-        if (contrast(t['--toast-action'], t['--toast-bg']) < 4.5) low.push(`${r}${g}${b} ${name} toast`)
+        for (const [a, b2] of [...pairs, ['expense', 'surface'], ['expense', 'bg']]) need(`--color-${a}`, `--color-${b2}`, min)
+        need('--toast-action', '--toast-bg', 4.5)
+        need('--toast-text', '--toast-bg', 4.5)
+        need('--color-on-fab', '--color-fab', 4.5)
+        need('--color-on-balance', '--color-balance', 4.5)
+        need('--color-on-danger', '--color-danger', 4.5)
       }
     }
-    expect(low).toEqual([])
+    expect(low.slice(0, 5)).toEqual([])
   })
 
-  it('conserva la tinta; un grigio resta grigio', () => {
-    const red = paletteFrom('#d02020').light['--color-primary']
-    const ch = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
-    expect(ch(red)[0]).toBeGreaterThan(ch(red)[2] + 80)
-    const grey = ch(paletteFrom('#808080').dark['--color-primary'])
-    expect(Math.max(...grey) - Math.min(...grey)).toBeLessThanOrEqual(2)
+  it('il colore scelto cambia solo se serve a leggerlo', () => {
+    expect(with_({ primary: '#8a1c1c' }).light['--color-primary']).toBe('#8a1c1c')
+    const yellow = with_({ primary: '#ffe14d', fab: '#ffe14d' }).light
+    expect(yellow['--color-primary']).not.toBe('#ffe14d')
+    expect(yellow['--color-fab']).toBe('#ffe14d')
+    const mine = { bg: '#fdf1dc', surface: '#fffaf0', balance: '#ffcc00', text: '#3b2a1a' }
+    expect(with_({ light: mine }).light).toMatchObject({
+      '--color-bg': mine.bg, '--color-surface': mine.surface, '--color-balance': mine.balance, '--color-text': mine.text, '--color-on-balance': '#000000',
+    })
   })
 
-  it('stessi token delle altre palette', async () => {
+  it('ogni tema ha i suoi sfondi; uno sfondo scuro nel tema chiaro usa le ombre dello scuro', () => {
+    const p = with_({ light: { ...DEFAULT_CUSTOM.light, bg: '#101830' } })
+    expect(p.dark).toEqual(with_({}).dark)
+    expect(p.scheme).toEqual({ light: 'dark', dark: 'dark' })
+    expect(with_({}).scheme).toEqual({ light: 'light', dark: 'dark' })
+  })
+
+  it('le voci automatiche seguono il principale', () => {
+    const base = with_({}, '#107c10')
+    expect(base.light['--color-fab']).toBe(base.light['--color-primary'])
+    expect(base.light['--color-balance']).toBe(base.light['--color-primary'])
+    expect(base.light['--color-expense']).toBeUndefined()
+    expect(with_({ primary: '#aa2200' }, '#107c10').light['--color-primary']).toBe('#aa2200')
+  })
+
+  it('le scelte salvate rovinate tornano a quelle iniziali', () => {
+    for (const v of [null, '', '{', 'null', '[]', '{"primary":"url(x)","light":{"bg":"boh"},"dark":3}']) expect(parseCustom(v)).toEqual(DEFAULT_CUSTOM)
+    const mine: CustomColors = { ...DEFAULT_CUSTOM, primary: '#112233', dark: { bg: '#000000', surface: null, balance: null, text: '#ffffff' }, contrast: 'alto' }
+    expect(parseCustom(JSON.stringify(mine))).toEqual(mine)
+  })
+
+  it('colori pronti tutti diversi', () => {
+    expect(new Set(READY_COLORS.map((r) => r.color)).size).toBe(READY_COLORS.length)
+  })
+
+  it('scrive tutti i token delle altre palette, e solo quelli che poi toglie', async () => {
     const { readFileSync } = await import('node:fs')
     const css = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8')
     const block = css.slice(css.indexOf("[data-palette='petrolio'] {")).split('}')[0]
     const names = [...block.matchAll(/(--[a-z0-9-]+):/g)].map((m) => m[1]).sort()
-    const p = paletteFrom('#3366cc')
-    expect(Object.keys(p.light).sort()).toEqual(names)
-    expect(Object.keys(p.dark).sort()).toEqual(names)
+    const p = with_({})
+    expect(names.length).toBeGreaterThan(10)
+    for (const t of [p.light, p.dark]) expect(Object.keys(t)).toEqual(expect.arrayContaining(names))
+    expect(Object.keys(with_({ income: '#ff0000', expense: '#0000ff' }).dark).sort()).toEqual([...CUSTOM_TOKENS].sort())
   })
 })

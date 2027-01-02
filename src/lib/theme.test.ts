@@ -23,7 +23,7 @@ describe('palette', () => {
     expect(parsePalette(null)).toBe('indaco')
     expect(parsePalette('arcobaleno')).toBe('indaco')
     expect(PALETTES[0].id).toBe('indaco')
-    expect(parsePalette('dispositivo')).toBe('dispositivo')
+    expect(parsePalette('personale')).toBe('personale')
   })
 
   it('il colore fisso che il browser dà fuori dall\'app installata non è quello del sistema', async () => {

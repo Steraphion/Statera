@@ -24,12 +24,14 @@ export const PALETTES = [
   { id: 'lime', name: 'Notte e lime' },
 ] as const
 
-/** Palette ricavata dal colore primario del dispositivo (src/lib/dynamicPalette.ts): non ha valori in tokens.css. */
-export const DEVICE_PALETTE = 'dispositivo'
-/** Colore primario: l'ultimo letto dal sistema, o quello indicato a mano dove il browser non lo comunica. */
-export const SEED_KEY = 'statera.colorePrimario'
+/** Palette nata dalle scelte di «Personalizza» (src/lib/dynamicPalette.ts): non ha valori in tokens.css. */
+export const CUSTOM_PALETTE = 'personale'
+/** Le scelte di «Personalizza» (CustomColors). */
+export const CUSTOM_KEY = 'statera.coloriPersonali'
+/** L'ultimo colore letto dal sistema: serve dove il browser non lo ripete (es. Statera aperta in una scheda). */
+export const SEED_KEY = 'statera.coloreDispositivo'
 /** Valori già calcolati ({ light, dark }): public/tema.js li applica prima che la pagina compaia. */
-export const DEVICE_TOKENS_KEY = 'statera.coloriDispositivo'
+export const CUSTOM_TOKENS_KEY = 'statera.coloriCalcolati'
 
 /**
  * Il colore del sistema letto con la parola CSS `AccentColor`. Chrome ed Edge lo danno solo all'app installata
@@ -40,10 +42,10 @@ export function systemAccent(read: string | null): string | null {
   return c === '#0075ff' ? null : c
 }
 
-export type PaletteId = (typeof PALETTES)[number]['id'] | typeof DEVICE_PALETTE
+export type PaletteId = (typeof PALETTES)[number]['id'] | typeof CUSTOM_PALETTE
 export const DEFAULT_PALETTE: PaletteId = 'indaco'
 export const PALETTE_KEY = 'statera.colori'
 
 export function parsePalette(v: string | null | undefined): PaletteId {
-  return v === DEVICE_PALETTE || PALETTES.some((p) => p.id === v) ? (v as PaletteId) : DEFAULT_PALETTE
+  return v === CUSTOM_PALETTE || PALETTES.some((p) => p.id === v) ? (v as PaletteId) : DEFAULT_PALETTE
 }
