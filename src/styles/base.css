@@ -467,13 +467,8 @@ a.list-row {
   gap: var(--space-1);
   padding: var(--space-5);
   border-radius: var(--radius-lg);
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-}
-
-:root[data-theme='dark'] .balance-box {
-  background: var(--color-accent-soft);
-  color: var(--color-text);
+  background: var(--color-balance);
+  color: var(--color-on-balance);
 }
 
 .balance-box .bb-label {

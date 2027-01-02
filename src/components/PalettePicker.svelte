@@ -2,12 +2,19 @@
   // Scelta della palette (Altro → Aspetto). Ogni anteprima ha data-palette: tokens.css le dà i colori
   // di quella palette nel tema in uso, quindi mostra il riquadro del saldo, un'azione rapida e il +.
   import Icon from './Icon.svelte'
+  import { tokensStyle } from '../lib/dynamicPalette'
   import { theme } from '../lib/theme.svelte'
-  import { PALETTES } from '../lib/theme'
+  import ColorsSheet from './ColorsSheet.svelte'
+  import { CUSTOM_PALETTE, PALETTES } from '../lib/theme'
+
+  const options = [...PALETTES, { id: CUSTOM_PALETTE, name: 'Personalizzata' }] as const
+  /** L'anteprima «Personalizzata» ha i colori calcolati, non un blocco di tokens.css. */
+  const customStyle = $derived(tokensStyle(theme.computed[theme.current]))
+  let editing = $state(false)
 </script>
 
 <div class="grid" role="radiogroup" aria-label="Colori">
-  {#each PALETTES as p (p.id)}
+  {#each options as p (p.id)}
     {@const selected = theme.palette === p.id}
     <button
       type="button"
@@ -16,6 +23,7 @@
       class:selected
       aria-checked={selected}
       data-palette={p.id}
+      style={p.id === CUSTOM_PALETTE ? customStyle : undefined}
       onclick={() => theme.setPalette(p.id)}
     >
       <span class="preview" aria-hidden="true">
@@ -30,6 +38,14 @@
     </button>
   {/each}
 </div>
+
+{#if theme.palette === CUSTOM_PALETTE}
+  <button type="button" class="btn btn-primary edit" onclick={() => (editing = true)}>Personalizza i colori</button>
+{/if}
+
+{#if editing}
+  <ColorsSheet onclose={() => (editing = false)} />
+{/if}
 
 <style>
   .grid {
@@ -115,6 +131,11 @@
     font-size: var(--text-sm);
     font-weight: 700;
     line-height: var(--leading-compact);
+  }
+
+  .edit {
+    width: 100%;
+    margin-top: var(--space-3);
   }
 
   .check {

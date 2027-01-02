@@ -62,6 +62,7 @@
   --size-btn-l: 58px;
   --size-btn-s: 36px;
   --size-step: 28px; /* numeri dei passi, pulsantini dentro i campi */
+  --size-wheel: 168px; /* ruota dei colori */
   --size-cat-s: 32px;
   --size-cat: 44px;
   --size-cat-l: 52px;
@@ -115,6 +116,9 @@
   --color-danger: #b33736;
   --color-on-danger: #ffffff;
   --color-focus: var(--color-primary);
+  /* Riquadro dell'importo principale: pieno in chiaro, accento tenue in scuro per non abbagliare */
+  --color-balance: var(--color-primary);
+  --color-on-balance: var(--color-on-primary);
   --shadow-1: 0 1px 3px rgb(23 25 40 / 0.18);
   --shadow-2: 0 6px 24px rgb(23 25 40 / 0.1);
   --shadow-3: 0 24px 64px rgb(23 25 40 / 0.28);
@@ -162,6 +166,8 @@
   --color-expense-icon: #ff8f5a;
   --color-danger: #f58b84;
   --color-on-danger: #0e0f16;
+  --color-balance: var(--color-accent-soft);
+  --color-on-balance: var(--color-text);
   --shadow-1: 0 1px 3px rgb(0 0 0 / 0.5);
   --shadow-2: 0 6px 24px rgb(0 0 0 / 0.45);
   --shadow-3: 0 24px 64px rgb(0 0 0 / 0.6);

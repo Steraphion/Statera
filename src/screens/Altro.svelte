@@ -63,7 +63,7 @@
     ]}
   />
   <h3 class="sub-h">Colori</h3>
-  <p class="muted theme-hint">Ogni palette ha la sua versione chiara e scura. I colori di conti e categorie restano gli stessi.</p>
+  <p class="muted theme-hint">Ogni palette ha la sua versione chiara e scura; con «Personalizzata» scegli tu i colori. I colori di conti e categorie restano gli stessi.</p>
   <PalettePicker />
 </Card>
 
